@@ -173,3 +173,74 @@ func TestLeaseOnlyDisconnectDurationIsUnknown(t *testing.T) {
 		t.Fatal("lease-only disconnect manufactured precise duration")
 	}
 }
+
+func TestTerminalTransitionWakesRecordWorker(t *testing.T) {
+	repo := newMemoryStateRepository(State{Calls: map[string]*Call{}})
+	svc := &Service{Store: repo, SendRecord: func(context.Context, TerminalRecord) error { return nil },
+		UserExists: func(context.Context, string) error { return nil }}
+	woken := func() bool {
+		select {
+		case <-svc.recordWake():
+			return true
+		default:
+			return false
+		}
+	}
+	ctx := context.Background()
+	calls, err := svc.Execute(ctx, "a", Request{Action: "create", Peer: "b", RequestID: "00000000-0000-4000-8000-000000000001"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	room := calls[0].Room
+	if _, err = svc.Execute(ctx, "a", Request{Action: "list"}); err != nil || woken() {
+		t.Fatalf("a call that did not end woke the record worker (err %v)", err)
+	}
+	if _, err = svc.Execute(ctx, "a", Request{Action: "cancel", Room: room}); err != nil || !woken() {
+		t.Fatalf("cancel did not wake the record worker (err %v)", err)
+	}
+	if _, err = svc.Execute(ctx, "a", Request{Action: "cancel", Room: room}); err != nil || woken() {
+		t.Fatalf("repeating an ended call's cancel woke the record worker again (err %v)", err)
+	}
+
+	// A sweep in any request ends an unanswered call; its record is sent at once too.
+	if _, err = svc.Execute(ctx, "c", Request{Action: "create", Peer: "d", RequestID: "00000000-0000-4000-8000-000000000002"}); err != nil {
+		t.Fatal(err)
+	}
+	if err = repo.Update(ctx, func(st *State) error {
+		for _, c := range st.Calls {
+			if c.Caller == "c" {
+				c.Expires = time.Now().UnixMilli() - 1
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = svc.Execute(ctx, "x", Request{Action: "list"}); err != nil || !woken() {
+		t.Fatalf("a call the sweep ended did not wake the record worker (err %v)", err)
+	}
+}
+
+func TestRecordWorkerSendsOnWakeBeforeTick(t *testing.T) {
+	st := State{Calls: map[string]*Call{}}
+	c, _ := st.Create("r", "a", "b", "", 1000)
+	c.ServerRecordDelivery = true
+	c.end("rejected", 2000)
+	sent := make(chan TerminalRecord, 1)
+	svc := &Service{Store: newMemoryStateRepository(st), SendRecord: func(_ context.Context, record TerminalRecord) error {
+		sent <- record
+		return nil
+	}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go svc.runRecords(ctx)
+	svc.deliverSoon()
+	select {
+	case record := <-sent:
+		if record.Room != "r" || record.Kind != "reject" {
+			t.Fatalf("sent %+v", record)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the record waited for the ticker")
+	}
+}

@@ -32,6 +32,9 @@ func (c *Call) terminalRecord() TerminalRecord {
 	}
 	return TerminalRecord{Version: 2, EventID: c.Record.EventID, Kind: kind, Room: c.Room, Caller: c.Caller, Callee: c.Callee, Status: c.Status, Expires: c.Expires, Ended: c.Ended, ConnectedAt: c.ConnectedAt, DurationSeconds: c.DurationSeconds}
 }
+
+// The ticker retries; a wake sends a record its transition just queued, so the
+// chat shows how a call ended at once rather than up to one tick later.
 func (s *Service) runRecords(ctx context.Context) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
@@ -41,8 +44,40 @@ func (s *Service) runRecords(ctx context.Context) {
 			return
 		case <-ticker.C:
 			s.deliverRecords(ctx)
+		case <-s.recordWake():
+			s.deliverRecords(ctx)
 		}
 	}
+}
+
+func (s *Service) recordWake() chan struct{} {
+	s.wakeOnce.Do(func() { s.wake = make(chan struct{}, 1) })
+	return s.wake
+}
+
+// deliverSoon never waits: a wake already pending covers this one too.
+func (s *Service) deliverSoon() {
+	select {
+	case s.recordWake() <- struct{}{}:
+	default:
+	}
+}
+
+// update is Store.Update for transitions that may end a call (any sweep does):
+// once it commits, the records it queued are sent without waiting for the ticker.
+func (s *Service) update(ctx context.Context, apply func(*State) error) error {
+	queued := false
+	err := s.Store.Update(ctx, func(st *State) error {
+		if err := apply(st); err != nil {
+			return err
+		}
+		queued = st.recordQueued()
+		return nil
+	})
+	if err == nil && queued {
+		s.deliverSoon()
+	}
+	return err
 }
 
 func (s *Service) deliverRecords(ctx context.Context) {

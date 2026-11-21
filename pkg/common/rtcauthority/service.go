@@ -5,6 +5,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/livekit/protocol/auth"
 	"sort"
+	"sync"
 	"time"
 )
 
@@ -25,6 +26,9 @@ type Service struct {
 	Key, Secret, PublicURL, InternalURL string
 	GroupMember                         func(context.Context, string, string) error
 	UserExists                          func(context.Context, string) error
+
+	wakeOnce sync.Once
+	wake     chan struct{}
 }
 
 func (s *Service) Execute(ctx context.Context, user string, req Request) ([]*Call, error) {
@@ -33,7 +37,7 @@ func (s *Service) Execute(ctx context.Context, user string, req Request) ([]*Cal
 	}
 	if req.Action == "inspect" {
 		var found *Call
-		err := s.Store.Update(ctx, func(st *State) error {
+		err := s.update(ctx, func(st *State) error {
 			st.Sweep(time.Now().UnixMilli())
 			c := st.Calls[req.Room]
 			if c == nil {
@@ -93,7 +97,7 @@ func (s *Service) Execute(ctx context.Context, user string, req Request) ([]*Cal
 	var result []*Call
 	now := time.Now().UnixMilli()
 	room := "imcall-" + uuid.NewString()
-	err := s.Store.Update(ctx, func(st *State) error {
+	err := s.update(ctx, func(st *State) error {
 		result = nil
 		st.Sweep(now)
 		if req.Action == "list" {
@@ -144,7 +148,7 @@ func (s *Service) Execute(ctx context.Context, user string, req Request) ([]*Cal
 }
 func (s *Service) authorizedIdentity(ctx context.Context, room, user string) (string, error) {
 	var group, identity string
-	err := s.Store.Update(ctx, func(st *State) error {
+	err := s.update(ctx, func(st *State) error {
 		st.Sweep(time.Now().UnixMilli())
 		c := st.Calls[room]
 		if c == nil || !c.Allows(user, time.Now().UnixMilli()) {

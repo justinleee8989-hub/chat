@@ -43,6 +43,9 @@ type Call struct {
 	Participants         map[string]bool    `json:"participants,omitempty"`
 	Removals             map[string]bool    `json:"removals,omitempty"`
 	MediaClosed          bool               `json:"mediaClosed,omitempty"`
+	// Set, never stored, when the update at hand queued this call's terminal record,
+	// so the service can send it once that update commits instead of at the next tick.
+	recordQueued bool
 }
 type State struct {
 	Calls map[string]*Call `json:"calls"`
@@ -118,6 +121,7 @@ func (c *Call) end(status string, now int64) {
 
 	if c.ServerRecordDelivery && c.GroupID == "" {
 		c.Record = &RecordDelivery{EventID: "rtc-terminal:" + c.Room}
+		c.recordQueued = true
 	}
 }
 func (c *Call) migrateParticipants() {
@@ -133,6 +137,16 @@ func (c *Call) migrateParticipants() {
 	for user := range c.Members {
 		c.Participants[user] = true
 	}
+}
+
+// recordQueued reports whether the update at hand queued a terminal record.
+func (s *State) recordQueued() bool {
+	for _, c := range s.Calls {
+		if c != nil && c.recordQueued {
+			return true
+		}
+	}
+	return false
 }
 func (s *State) Busy(user string) bool {
 	for _, c := range s.Calls {

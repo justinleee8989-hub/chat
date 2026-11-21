@@ -61,7 +61,7 @@ func (s *Service) Webhook(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if event.Event == "participant_joined" || event.Event == "participant_left" {
-		err = s.Store.Update(r.Context(), func(st *State) error {
+		err = s.update(r.Context(), func(st *State) error {
 			c := st.Calls[room]
 			if c == nil || c.Terminal() {
 				return nil
@@ -91,7 +91,7 @@ func (s *Service) Run(ctx context.Context) {
 		case <-ticker.C:
 			now := time.Now().UnixMilli()
 			var calls []*Call
-			err := s.Store.Update(ctx, func(st *State) error {
+			err := s.update(ctx, func(st *State) error {
 				st.Sweep(now)
 				calls = nil
 				for _, c := range st.Calls {
@@ -129,7 +129,7 @@ func (s *Service) Run(ctx context.Context) {
 				if c.GroupID != "" {
 					for user := range c.Members {
 						if errors.Is(s.GroupMember(ctx, c.GroupID, user), ErrPermission) {
-							_ = s.Store.Update(ctx, func(st *State) error { _, err := st.Action(c.Room, user, "leave", time.Now().UnixMilli()); return err })
+							_ = s.update(ctx, func(st *State) error { _, err := st.Action(c.Room, user, "leave", time.Now().UnixMilli()); return err })
 						}
 					}
 				}
