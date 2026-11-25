@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/openimsdk/chat/pkg/common/constant"
 	"github.com/openimsdk/chat/pkg/common/db/dbutil"
@@ -28,6 +29,12 @@ func DbToPbAttribute(attribute *table.Attribute) *common.UserPublicInfo {
 		FaceURL:  attribute.FaceURL,
 		Gender:   attribute.Gender,
 		Level:    attribute.Level,
+		Bio:      attribute.Bio,
+		Birth:    birthMilli(attribute.BirthTime),
+		// What others may do with this user, so an app can say so before it is refused.
+		AllowAddFriend:   attribute.AllowAddFriend,
+		AllowCall:        constant.CallAudience(attribute.AllowCall),
+		AllowGroupInvite: constant.GroupInviteAudience(attribute.AllowGroupInvite),
 	}
 }
 
@@ -47,13 +54,28 @@ func DbToPbUserFullInfo(attribute *table.Attribute) *common.UserFullInfo {
 		FaceURL:          attribute.FaceURL,
 		Gender:           attribute.Gender,
 		Level:            attribute.Level,
-		Birth:            attribute.BirthTime.UnixMilli(),
+		Birth:            birthMilli(attribute.BirthTime),
 		AllowAddFriend:   attribute.AllowAddFriend,
 		AllowBeep:        attribute.AllowBeep,
 		AllowVibration:   attribute.AllowVibration,
 		GlobalRecvMsgOpt: attribute.GlobalRecvMsgOpt,
 		RegisterType:     attribute.RegisterType,
+		Bio:              attribute.Bio,
+		BirthVisibility:  constant.BirthAudience(attribute.BirthVisibility),
+		AllowCall:        constant.CallAudience(attribute.AllowCall),
+		AllowGroupInvite: constant.GroupInviteAudience(attribute.AllowGroupInvite),
+		AllowLastSeen:    constant.LastSeenAudience(attribute.AllowLastSeen),
+		AutoDelete:       attribute.AutoDelete,
+		TwoStep:          attribute.TwoStepHash != "",
 	}
+}
+
+// birthMilli is the birthday in Unix milliseconds, 0 when none was set.
+func birthMilli(t time.Time) int64 {
+	if t.IsZero() || t.UnixMilli() <= 0 {
+		return 0
+	}
+	return t.UnixMilli()
 }
 
 func DbToPbUserFullInfos(attributes []*table.Attribute) []*common.UserFullInfo {

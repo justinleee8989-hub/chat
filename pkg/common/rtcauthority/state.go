@@ -43,6 +43,8 @@ type Call struct {
 	Participants         map[string]bool    `json:"participants,omitempty"`
 	Removals             map[string]bool    `json:"removals,omitempty"`
 	MediaClosed          bool               `json:"mediaClosed,omitempty"`
+	// Hidden are the participants who deleted the call from their own history; the others keep it.
+	Hidden map[string]bool `json:"hidden,omitempty"`
 }
 type State struct {
 	Calls map[string]*Call `json:"calls"`
@@ -51,6 +53,37 @@ type State struct {
 func (c *Call) Terminal() bool { return c.Status != "ringing" && c.Status != "accepted" }
 func (c *Call) Participant(user string) bool {
 	return user == c.Caller || user == c.Callee || c.Members[user] != nil || c.Participants[user]
+}
+
+// Listed says whether the call is in user's history.
+func (c *Call) Listed(user string) bool { return c.Participant(user) && !c.Hidden[user] }
+
+// Hide deletes ended calls from user's own history: one room, or every one when room is empty.
+// A call still ringing or in progress is left alone.
+func (s *State) Hide(user, room string) error {
+	if room != "" {
+		c := s.Calls[room]
+		if c == nil || !c.Participant(user) {
+			return ErrPermission
+		}
+		if !c.Terminal() {
+			return ErrState
+		}
+		c.hide(user)
+		return nil
+	}
+	for _, c := range s.Calls {
+		if c != nil && c.Terminal() && c.Participant(user) {
+			c.hide(user)
+		}
+	}
+	return nil
+}
+func (c *Call) hide(user string) {
+	if c.Hidden == nil {
+		c.Hidden = map[string]bool{}
+	}
+	c.Hidden[user] = true
 }
 func (c *Call) Allows(user string, now int64) bool {
 	m := c.Members[user]

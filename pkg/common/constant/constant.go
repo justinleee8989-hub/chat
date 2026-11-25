@@ -13,6 +13,8 @@ const (
 	VerificationCodeForRegister      = 1 // Register
 	VerificationCodeForResetPassword = 2 // Reset password
 	VerificationCodeForLogin         = 3 // Login
+	VerificationCodeForDeleteAccount = 4 // Delete the account (注销账号)
+	VerificationCodeForTwoStep       = 5 // Turn on two-step verification, or reset it at sign-in
 )
 
 const LogFileName = "chat.log"
@@ -91,6 +93,52 @@ const (
 	DefaultAllowBeep      = 1
 	DefaultAllowAddFriend = 1
 )
+
+// Who a privacy setting lets in: anyone, the user's friends, or no one. An account made
+// before a setting existed has 0 there, which each setting reads as its own default
+// (see BirthAudience, CallAudience and GroupInviteAudience).
+const (
+	AudienceUnset    = 0
+	AudienceEveryone = 1
+	AudienceFriends  = 2
+	AudienceNobody   = 3
+)
+
+// BioMaxLength is the longest profile bio, in characters.
+const BioMaxLength = 70
+
+// BirthAudience is who may see the user's birthday; friends unless they chose otherwise.
+func BirthAudience(v int32) int32 { return audienceOr(v, AudienceFriends) }
+
+// CallAudience is who may start a one-to-one call with the user; friends unless they chose otherwise.
+func CallAudience(v int32) int32 { return audienceOr(v, AudienceFriends) }
+
+// GroupInviteAudience is who may add the user to a group; anyone unless they chose otherwise.
+func GroupInviteAudience(v int32) int32 { return audienceOr(v, AudienceEveryone) }
+
+// LastSeenAudience is who may see when the user was last online; friends unless they chose otherwise.
+func LastSeenAudience(v int32) int32 { return audienceOr(v, AudienceFriends) }
+
+// AutoDeleteTimes are the auto-delete times, in seconds, a conversation (or the default for new
+// ones) may have: off, 1 day, 1 week, 1 month.
+var AutoDeleteTimes = []int32{0, 86400, 7 * 86400, 30 * 86400}
+
+// ValidAutoDelete says whether seconds is one of AutoDeleteTimes.
+func ValidAutoDelete(seconds int32) bool {
+	for _, v := range AutoDeleteTimes {
+		if v == seconds {
+			return true
+		}
+	}
+	return false
+}
+
+func audienceOr(v, fallback int32) int32 {
+	if v < AudienceEveryone || v > AudienceNobody {
+		return fallback
+	}
+	return v
+}
 
 const (
 	FinDAllUser    = 0

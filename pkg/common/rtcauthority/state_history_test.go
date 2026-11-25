@@ -98,3 +98,22 @@ func TestLegacySnapshotMigratesOnlyKnownCurrentMembers(t *testing.T) {
 		t.Fatalf("unknown former member get error = %v, want ErrPermission", err)
 	}
 }
+
+func TestHideRemovesCallsOnlyFromOneUsersHistory(t *testing.T) {
+	st := &State{Calls: map[string]*Call{}}
+	ended, _ := st.Create("r1", "a", "b", "", 1)
+	ended.end("missed", 2)
+	live, _ := st.Create("r2", "a", "c", "", 3)
+	if err := st.Hide("a", "r2"); err != ErrState {
+		t.Fatalf("hiding a ringing call: %v", err)
+	}
+	if err := st.Hide("x", "r1"); err != ErrPermission {
+		t.Fatalf("stranger hid a call: %v", err)
+	}
+	if err := st.Hide("a", "r1"); err != nil || ended.Listed("a") || !ended.Listed("b") {
+		t.Fatalf("hide r1: %v, listed a=%v b=%v", err, ended.Listed("a"), ended.Listed("b"))
+	}
+	if err := st.Hide("b", ""); err != nil || ended.Listed("b") || !live.Listed("a") {
+		t.Fatalf("clear: %v", err)
+	}
+}

@@ -46,6 +46,12 @@ message UpdateUserInfoReq {
   openim.protobuf.Int32Value allowVibration = 13;
   openim.protobuf.Int32Value globalRecvMsgOpt = 14;
   openim.protobuf.Int32Value RegisterType = 15;
+  openim.protobuf.StringValue bio = 16;
+  openim.protobuf.Int32Value birthVisibility = 17;
+  openim.protobuf.Int32Value allowCall = 18;
+  openim.protobuf.Int32Value allowGroupInvite = 19;
+  openim.protobuf.Int32Value allowLastSeen = 20;
+  openim.protobuf.Int32Value autoDelete = 21;
 }
 
 message UpdateUserInfoResp {
@@ -160,6 +166,11 @@ message LoginReq {
   string deviceID = 7;
   string ip = 8;
   string email = 9;
+  // The extra password (two-step verification), md5 like the login password; asked for on a
+  // device not yet trusted.
+  string twoStepPassword = 10;
+  // An email code that turns two-step verification off, for a user who forgot the extra password.
+  string twoStepResetCode = 11;
 }
 
 message ResetPasswordReq {
@@ -246,6 +257,8 @@ message UserLoginCountResp {
 message LoginResp {
   string chatToken = 2;
   string userID = 3;
+  // The account was waiting to be deleted; signing in called that off.
+  bool deletionCanceled = 4;
 }
 
 message SearchUserInfoReq {
@@ -335,4 +348,116 @@ service chat {
 
   rpc SetAllowRegister(SetAllowRegisterReq) returns(SetAllowRegisterResp);
   rpc GetAllowRegister(GetAllowRegisterReq) returns(GetAllowRegisterResp);
+
+  // 意见反馈
+  rpc AddFeedback(AddFeedbackReq) returns (AddFeedbackResp);
+  // 设备: the latest sign-in on each platform, and signing a platform out
+  rpc FindLoginDevices(FindLoginDevicesReq) returns (FindLoginDevicesResp);
+  rpc SignOutDevices(SignOutDevicesReq) returns (SignOutDevicesResp);
+  // 注销账号: asked for with an email code, done after the grace period unless the user signs in
+  rpc ApplyDeleteAccount(ApplyDeleteAccountReq) returns (ApplyDeleteAccountResp);
+  rpc FindDueDeletions(FindDueDeletionsReq) returns (FindDueDeletionsResp);
+  // 最后在线时间
+  rpc SetLastSeen(SetLastSeenReq) returns (SetLastSeenResp);
+  rpc FindLastSeen(FindLastSeenReq) returns (FindLastSeenResp);
+  // 两步验证
+  rpc SetTwoStep(SetTwoStepReq) returns (SetTwoStepResp);
+  rpc DisableTwoStep(DisableTwoStepReq) returns (DisableTwoStepResp);
 }
+
+message AddFeedbackReq {
+  string userID = 1;
+  string content = 2;
+  repeated string images = 3;
+  string appVersion = 4;
+  string system = 5;
+  int32 platform = 6;
+}
+
+message AddFeedbackResp {}
+
+message LoginDevice {
+  int32 platformID = 1;
+  string platform = 2;
+  string deviceID = 3;
+  string ip = 4;
+  int64 loginTime = 5;
+}
+
+message FindLoginDevicesReq {
+  string userID = 1;
+}
+
+message FindLoginDevicesResp {
+  repeated LoginDevice devices = 1;
+}
+
+message SignOutDevicesReq {
+  string userID = 1;
+  repeated int32 platformIDs = 2;
+}
+
+message SignOutDevicesResp {}
+
+message ApplyDeleteAccountReq {
+  string userID = 1;
+  string verifyCode = 2;
+}
+
+message ApplyDeleteAccountResp {
+  // Unix milliseconds when the account is deleted.
+  int64 deleteTime = 1;
+}
+
+message FindDueDeletionsReq {
+  int64 before = 1;
+  int32 limit = 2;
+}
+
+message FindDueDeletionsResp {
+  repeated string userIDs = 1;
+}
+
+message SetLastSeenReq {
+  string userID = 1;
+  // Unix milliseconds.
+  int64 time = 2;
+}
+
+message SetLastSeenResp {}
+
+message FindLastSeenReq {
+  repeated string userIDs = 1;
+}
+
+message LastSeen {
+  string userID = 1;
+  // Unix milliseconds, 0 when unknown.
+  int64 lastSeen = 2;
+  int32 allowLastSeen = 3;
+}
+
+message FindLastSeenResp {
+  repeated LastSeen users = 1;
+}
+
+message SetTwoStepReq {
+  string userID = 1;
+  // md5 of the extra password.
+  string password = 2;
+  string hint = 3;
+  // An email code (usedFor 5) sent to the account's email.
+  string verifyCode = 4;
+  // The device that turned it on, trusted from then on.
+  string deviceID = 5;
+}
+
+message SetTwoStepResp {}
+
+message DisableTwoStepReq {
+  string userID = 1;
+  // md5 of the current extra password.
+  string password = 2;
+}
+
+message DisableTwoStepResp {}

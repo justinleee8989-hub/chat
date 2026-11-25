@@ -51,6 +51,9 @@ func (o *chatSvr) checkUpdateInfo(ctx context.Context, req *chat.UpdateUserInfoR
 	if req.UserID == "" {
 		return errs.ErrArgs.WrapMsg("user id is empty")
 	}
+	if err := checkProfileSettings(req); err != nil {
+		return err
+	}
 
 	credentials, err := o.Database.TakeCredentialsByUserID(ctx, req.UserID)
 	if err != nil {

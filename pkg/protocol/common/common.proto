@@ -20,6 +20,14 @@ message UserFullInfo{
   int32  allowVibration = 14;
   int32 globalRecvMsgOpt = 15;
   int32 registerType = 16;
+  string bio = 17;
+  int32 birthVisibility = 18;
+  int32 allowCall = 19;
+  int32 allowGroupInvite = 20;
+  int32 allowLastSeen = 21;
+  // Default auto-delete time for new conversations, in seconds; 0 is off.
+  int32 autoDelete = 22;
+  bool twoStep = 23;
 }
 
 message UserPublicInfo{
@@ -30,6 +38,11 @@ message UserPublicInfo{
   string  faceURL = 5;
   int32  gender = 6;
   int32  level = 7;
+  string bio = 8;
+  int64 birth = 9;
+  int32 allowAddFriend = 10;
+  int32 allowCall = 11;
+  int32 allowGroupInvite = 12;
 }
 
 message UserIdentity {

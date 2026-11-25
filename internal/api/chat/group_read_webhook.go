@@ -96,6 +96,9 @@ func (o *Api) OpenIMWebhook(c *gin.Context) {
 		return
 	}
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
+	if o.privacyWebhook(c, c.Param("command")) {
+		return
+	}
 	// Every enabled OpenIM after-webhook lands here; only the group read one is used.
 	var req groupReadWebhookReq
 	if c.Param("command") == groupReadWebhookCommand && c.ShouldBindJSON(&req) == nil && validGroupRead(req) {

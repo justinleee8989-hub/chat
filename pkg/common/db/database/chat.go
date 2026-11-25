@@ -60,6 +60,11 @@ type ChatDatabaseInterface interface {
 	UserLoginCountTotal(ctx context.Context, before *time.Time) (int64, error)
 	UserLoginCountRangeEverydayTotal(ctx context.Context, start *time.Time, end *time.Time) (map[string]int64, int64, error)
 	DelUserAccount(ctx context.Context, userIDs []string) error
+	AddFeedback(ctx context.Context, feedback *chatdb.Feedback) error
+	CountFeedbackSince(ctx context.Context, userID string, since time.Time) (int64, error)
+	LatestLogins(ctx context.Context, userID string, since time.Time) ([]*chatdb.UserLoginRecord, error)
+	AddLoginRecords(ctx context.Context, records ...*chatdb.UserLoginRecord) error
+	FindDueDeletion(ctx context.Context, before int64, limit int64) ([]string, error)
 }
 
 func NewChatDatabase(cli *mongoutil.Client) (ChatDatabaseInterface, error) {
@@ -95,6 +100,10 @@ func NewChatDatabase(cli *mongoutil.Client) (ChatDatabaseInterface, error) {
 	if err != nil {
 		return nil, err
 	}
+	feedback, err := chat.NewFeedback(cli.GetDB())
+	if err != nil {
+		return nil, err
+	}
 	return &ChatDatabase{
 		tx:                    cli.GetTx(),
 		register:              register,
@@ -105,6 +114,7 @@ func NewChatDatabase(cli *mongoutil.Client) (ChatDatabaseInterface, error) {
 		verifyCode:            verifyCode,
 		verifyCodeSendLimiter: verifyCodeSendLimiter,
 		forbiddenAccount:      forbiddenAccount,
+		feedback:              feedback,
 	}, nil
 }
 
@@ -118,6 +128,27 @@ type ChatDatabase struct {
 	verifyCode            chatdb.VerifyCodeInterface
 	verifyCodeSendLimiter chatdb.VerifyCodeSendLimiterInterface
 	forbiddenAccount      admin.ForbiddenAccountInterface
+	feedback              chatdb.FeedbackInterface
+}
+
+func (o *ChatDatabase) AddFeedback(ctx context.Context, feedback *chatdb.Feedback) error {
+	return o.feedback.Create(ctx, feedback)
+}
+
+func (o *ChatDatabase) CountFeedbackSince(ctx context.Context, userID string, since time.Time) (int64, error) {
+	return o.feedback.CountSince(ctx, userID, since)
+}
+
+func (o *ChatDatabase) LatestLogins(ctx context.Context, userID string, since time.Time) ([]*chatdb.UserLoginRecord, error) {
+	return o.userLoginRecord.Latest(ctx, userID, since)
+}
+
+func (o *ChatDatabase) AddLoginRecords(ctx context.Context, records ...*chatdb.UserLoginRecord) error {
+	return o.userLoginRecord.Create(ctx, records...)
+}
+
+func (o *ChatDatabase) FindDueDeletion(ctx context.Context, before int64, limit int64) ([]string, error) {
+	return o.attribute.FindDueDeletion(ctx, before, limit)
 }
 
 func (o *ChatDatabase) GetUser(ctx context.Context, userID string) (account *chatdb.Account, err error) {
@@ -314,6 +345,7 @@ func (o *ChatDatabase) DelUserAccount(ctx context.Context, userIDs []string) err
 		if err := o.attribute.Delete(ctx, userIDs); err != nil {
 			return err
 		}
-		return nil
+		// The email and phone number are free to register again.
+		return o.credential.Delete(ctx, userIDs)
 	})
 }

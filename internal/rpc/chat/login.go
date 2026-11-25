@@ -73,7 +73,7 @@ func (o *chatSvr) SendVerifyCode(ctx context.Context, req *chat.SendVerifyCodeRe
 				return nil, err
 			}
 		}
-	case constant.VerificationCodeForLogin, constant.VerificationCodeForResetPassword:
+	case constant.VerificationCodeForLogin, constant.VerificationCodeForResetPassword, constant.VerificationCodeForDeleteAccount, constant.VerificationCodeForTwoStep:
 		if req.Email == "" {
 			_, err := o.Database.TakeAttributeByPhone(ctx, req.AreaCode, req.PhoneNumber)
 			if dbutil.IsDBNotFound(err) {
@@ -536,6 +536,15 @@ func (o *chatSvr) Login(ctx context.Context, req *chat.LoginReq) (*chat.LoginRes
 			return nil, eerrs.ErrPassword.Wrap()
 		}
 	}
+	twoStepCodeID, err := o.loginTwoStep(ctx, credential.UserID, req)
+	if err != nil {
+		return nil, err
+	}
+	canceled, err := o.pendingDeletion(ctx, credential.UserID)
+	if err != nil {
+		return nil, err
+	}
+	resp.DeletionCanceled = canceled
 	chatToken, err := o.Admin.CreateToken(ctx, credential.UserID, constant.NormalUser)
 	if err != nil {
 		return nil, err
@@ -552,6 +561,11 @@ func (o *chatSvr) Login(ctx context.Context, req *chat.LoginReq) (*chat.LoginRes
 	}
 	if verifyCodeID != nil {
 		if err := o.Database.DelVerifyCode(ctx, *verifyCodeID); err != nil {
+			return nil, err
+		}
+	}
+	if twoStepCodeID != "" {
+		if err := o.Database.DelVerifyCode(ctx, twoStepCodeID); err != nil {
 			return nil, err
 		}
 	}

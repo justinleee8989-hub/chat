@@ -73,7 +73,7 @@ func (x *FindUserFullInfoReq) Check() error {
 }
 
 func (x *SendVerifyCodeReq) Check() error {
-	if x.UsedFor < constant.VerificationCodeForRegister || x.UsedFor > constant.VerificationCodeForLogin {
+	if x.UsedFor < constant.VerificationCodeForRegister || x.UsedFor > constant.VerificationCodeForTwoStep {
 		return errs.ErrArgs.WrapMsg("usedFor flied is empty")
 	}
 	if x.Email == "" {

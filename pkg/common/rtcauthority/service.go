@@ -25,6 +25,8 @@ type Service struct {
 	Key, Secret, PublicURL, InternalURL string
 	GroupMember                         func(context.Context, string, string) error
 	UserExists                          func(context.Context, string) error
+	// CallAllowed refuses a one-to-one call the callee's privacy settings do not let in.
+	CallAllowed func(ctx context.Context, caller, callee string) error
 }
 
 func (s *Service) Execute(ctx context.Context, user string, req Request) ([]*Call, error) {
@@ -70,6 +72,11 @@ func (s *Service) Execute(ctx context.Context, user string, req Request) ([]*Cal
 			if err := s.UserExists(ctx, req.Peer); err != nil {
 				return nil, err
 			}
+			if s.CallAllowed != nil {
+				if err := s.CallAllowed(ctx, user, req.Peer); err != nil {
+					return nil, err
+				}
+			}
 		}
 	}
 	// Membership is fetched from OpenIM, never from client-supplied participant lists.
@@ -96,9 +103,18 @@ func (s *Service) Execute(ctx context.Context, user string, req Request) ([]*Cal
 	err := s.Store.Update(ctx, func(st *State) error {
 		result = nil
 		st.Sweep(now)
+		if req.Action == "hide" || req.Action == "clear" {
+			if req.Action == "clear" {
+				return st.Hide(user, "")
+			}
+			if req.Room == "" {
+				return ErrPermission
+			}
+			return st.Hide(user, req.Room)
+		}
 		if req.Action == "list" {
 			for _, c := range st.Calls {
-				if c.Participant(user) {
+				if c.Listed(user) {
 					result = append(result, c)
 				}
 			}

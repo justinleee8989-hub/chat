@@ -89,6 +89,9 @@ func (o *Api) initRTC(ctx context.Context, imURL string) error {
 		}
 		return nil
 	}
+	svc.CallAllowed = func(ctx context.Context, caller, callee string) error {
+		return o.privacyRules().call(rtcOperationContext(ctx), caller, callee)
+	}
 	svc.GroupMember = func(ctx context.Context, gid, user string) error {
 		return checkMessageExtrasGroupMember(ctx, imURL, o.imApiCaller, gid, user)
 	}

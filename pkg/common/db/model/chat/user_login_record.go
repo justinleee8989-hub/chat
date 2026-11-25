@@ -32,6 +32,12 @@ func NewUserLoginRecord(db *mongo.Database) (chat.UserLoginRecordInterface, erro
 				{Key: "create_time", Value: 1},
 			},
 		},
+		{
+			Keys: bson.D{
+				{Key: "user_id", Value: 1},
+				{Key: "login_time", Value: -1},
+			},
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -47,6 +53,15 @@ type UserLoginRecord struct {
 
 func (o *UserLoginRecord) Create(ctx context.Context, records ...*chat.UserLoginRecord) error {
 	return mongoutil.InsertMany(ctx, o.coll, records)
+}
+
+func (o *UserLoginRecord) Latest(ctx context.Context, userID string, since time.Time) ([]*chat.UserLoginRecord, error) {
+	return mongoutil.Aggregate[*chat.UserLoginRecord](ctx, o.coll, []bson.M{
+		{"$match": bson.M{"user_id": userID, "login_time": bson.M{"$gte": since}}},
+		{"$sort": bson.M{"login_time": -1}},
+		{"$group": bson.M{"_id": "$platform", "doc": bson.M{"$first": "$$ROOT"}}},
+		{"$replaceRoot": bson.M{"newRoot": "$doc"}},
+	})
 }
 
 func (o *UserLoginRecord) CountTotal(ctx context.Context, before *time.Time) (count int64, err error) {

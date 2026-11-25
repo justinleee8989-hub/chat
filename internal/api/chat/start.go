@@ -70,6 +70,8 @@ func Start(ctx context.Context, index int, cfg *Config) error {
 		ChatAdminUserID: cfg.Share.ChatAdmin[0],
 	}
 	adminApi := New(chatClient, adminClient, im, &base)
+	adminApi.imURL = cfg.Share.OpenIM.ApiURL
+	go adminApi.deleteDueAccounts(ctx)
 	if err := adminApi.initRTC(ctx, cfg.Share.OpenIM.ApiURL); err != nil {
 		return err
 	}
@@ -138,14 +140,22 @@ func SetChatRoute(router gin.IRouter, chat *Api, mw *chatmw.MW) {
 	account.POST("/password/change", mw.CheckToken, chat.ChangePassword) // Change password
 
 	user := router.Group("/user", mw.CheckToken)
-	user.POST("/update", chat.UpdateUserInfo)              // Edit personal information
-	user.POST("/find/public", chat.FindUserPublicInfo)     // Get user's public information
-	user.POST("/find/full", chat.FindUserFullInfo)         // Get all information of the user
-	user.POST("/find/contact", chat.FindUserByContact)     // Find a user by their full email or phone number
-	user.POST("/self", chat.FindSelfProfile)               // Get the authenticated user profile
-	user.POST("/search/full", chat.SearchUserFullInfo)     // Search user's public information
-	user.POST("/search/public", chat.SearchUserPublicInfo) // Search all information of the user
-	user.POST("/rtc/get_token", chat.RTCToken)             // Get token for video meeting for the user
+	user.POST("/update", chat.UpdateUserInfo)                  // Edit personal information
+	user.POST("/find/public", chat.FindUserPublicInfo)         // Get user's public information
+	user.POST("/find/full", chat.FindUserFullInfo)             // Get all information of the user
+	user.POST("/find/contact", chat.FindUserByContact)         // Find a user by their full email or phone number
+	user.POST("/self", chat.FindSelfProfile)                   // Get the authenticated user profile
+	user.POST("/search/full", chat.SearchUserFullInfo)         // Search user's public information
+	user.POST("/search/public", chat.SearchUserPublicInfo)     // Search all information of the user
+	user.POST("/rtc/get_token", chat.RTCToken)                 // Get token for video meeting for the user
+	user.POST("/feedback", chat.AddFeedback)                   // 意见反馈
+	user.POST("/devices", chat.LoginDevices)                   // 设备: where the user is signed in
+	user.POST("/devices/sign_out", chat.SignOutDevices)        // 设备: sign platforms out
+	user.POST("/delete", chat.DeleteAccount)                   // 注销账号, done after a grace period
+	user.POST("/last_seen", chat.LastSeen)                     // 最后在线时间, as far as the user may see
+	user.POST("/two_step/set", chat.SetTwoStep)                // 两步验证: turn on or change the extra password
+	user.POST("/two_step/disable", chat.DisableTwoStep)        // 两步验证: turn off
+	user.POST("/conversation/auto_delete", chat.SetAutoDelete) // 自动删除消息 for a conversation
 
 	router.POST("/rtc/webhook", chat.RTCWebhook)
 	user.POST("/rtc/call", chat.RTCCall)

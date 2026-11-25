@@ -26,6 +26,8 @@ type LoginResp struct {
 	ImToken   string `json:"imToken"`
 	ChatToken string `json:"chatToken"`
 	UserID    string `json:"userID"`
+	// DeletionCanceled: the account was waiting to be deleted, and signing in called that off.
+	DeletionCanceled bool `json:"deletionCanceled,omitempty"`
 }
 
 type UpdateUserInfoResp struct{}

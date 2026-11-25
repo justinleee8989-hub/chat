@@ -58,8 +58,14 @@ func TestFindSelfProfileUsesTokenActorAndReturnsOnlySelfEmail(t *testing.T) {
 		t.Fatal(err)
 	}
 	dataObject, ok := data["data"].(map[string]any)
-	if !ok || len(dataObject) != 2 {
+	want := []string{"userID", "email", "gender", "birth", "bio", "birthVisibility", "allowAddFriend", "allowCall", "allowGroupInvite", "allowLastSeen", "autoDelete", "twoStep"}
+	if !ok || len(dataObject) != len(want) {
 		t.Fatalf("self endpoint returned unexpected fields: %#v", dataObject)
+	}
+	for _, key := range want {
+		if _, found := dataObject[key]; !found {
+			t.Fatalf("self endpoint left out %s: %#v", key, dataObject)
+		}
 	}
 }
 

@@ -56,6 +56,15 @@ const (
 	Chat_GetTokenForVideoMeeting_FullMethodName = "/openim.chat.chat/GetTokenForVideoMeeting"
 	Chat_SetAllowRegister_FullMethodName        = "/openim.chat.chat/SetAllowRegister"
 	Chat_GetAllowRegister_FullMethodName        = "/openim.chat.chat/GetAllowRegister"
+	Chat_AddFeedback_FullMethodName             = "/openim.chat.chat/AddFeedback"
+	Chat_FindLoginDevices_FullMethodName        = "/openim.chat.chat/FindLoginDevices"
+	Chat_SignOutDevices_FullMethodName          = "/openim.chat.chat/SignOutDevices"
+	Chat_ApplyDeleteAccount_FullMethodName      = "/openim.chat.chat/ApplyDeleteAccount"
+	Chat_FindDueDeletions_FullMethodName        = "/openim.chat.chat/FindDueDeletions"
+	Chat_SetLastSeen_FullMethodName             = "/openim.chat.chat/SetLastSeen"
+	Chat_FindLastSeen_FullMethodName            = "/openim.chat.chat/FindLastSeen"
+	Chat_SetTwoStep_FullMethodName              = "/openim.chat.chat/SetTwoStep"
+	Chat_DisableTwoStep_FullMethodName          = "/openim.chat.chat/DisableTwoStep"
 )
 
 // ChatClient is the client API for Chat service.
@@ -91,6 +100,20 @@ type ChatClient interface {
 	GetTokenForVideoMeeting(ctx context.Context, in *GetTokenForVideoMeetingReq, opts ...grpc.CallOption) (*GetTokenForVideoMeetingResp, error)
 	SetAllowRegister(ctx context.Context, in *SetAllowRegisterReq, opts ...grpc.CallOption) (*SetAllowRegisterResp, error)
 	GetAllowRegister(ctx context.Context, in *GetAllowRegisterReq, opts ...grpc.CallOption) (*GetAllowRegisterResp, error)
+	// 意见反馈
+	AddFeedback(ctx context.Context, in *AddFeedbackReq, opts ...grpc.CallOption) (*AddFeedbackResp, error)
+	// 设备: the latest sign-in on each platform, and signing a platform out
+	FindLoginDevices(ctx context.Context, in *FindLoginDevicesReq, opts ...grpc.CallOption) (*FindLoginDevicesResp, error)
+	SignOutDevices(ctx context.Context, in *SignOutDevicesReq, opts ...grpc.CallOption) (*SignOutDevicesResp, error)
+	// 注销账号: asked for with an email code, done after the grace period unless the user signs in
+	ApplyDeleteAccount(ctx context.Context, in *ApplyDeleteAccountReq, opts ...grpc.CallOption) (*ApplyDeleteAccountResp, error)
+	FindDueDeletions(ctx context.Context, in *FindDueDeletionsReq, opts ...grpc.CallOption) (*FindDueDeletionsResp, error)
+	// 最后在线时间
+	SetLastSeen(ctx context.Context, in *SetLastSeenReq, opts ...grpc.CallOption) (*SetLastSeenResp, error)
+	FindLastSeen(ctx context.Context, in *FindLastSeenReq, opts ...grpc.CallOption) (*FindLastSeenResp, error)
+	// 两步验证
+	SetTwoStep(ctx context.Context, in *SetTwoStepReq, opts ...grpc.CallOption) (*SetTwoStepResp, error)
+	DisableTwoStep(ctx context.Context, in *DisableTwoStepReq, opts ...grpc.CallOption) (*DisableTwoStepResp, error)
 }
 
 type chatClient struct {
@@ -331,6 +354,96 @@ func (c *chatClient) GetAllowRegister(ctx context.Context, in *GetAllowRegisterR
 	return out, nil
 }
 
+func (c *chatClient) AddFeedback(ctx context.Context, in *AddFeedbackReq, opts ...grpc.CallOption) (*AddFeedbackResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AddFeedbackResp)
+	err := c.cc.Invoke(ctx, Chat_AddFeedback_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatClient) FindLoginDevices(ctx context.Context, in *FindLoginDevicesReq, opts ...grpc.CallOption) (*FindLoginDevicesResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FindLoginDevicesResp)
+	err := c.cc.Invoke(ctx, Chat_FindLoginDevices_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatClient) SignOutDevices(ctx context.Context, in *SignOutDevicesReq, opts ...grpc.CallOption) (*SignOutDevicesResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SignOutDevicesResp)
+	err := c.cc.Invoke(ctx, Chat_SignOutDevices_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatClient) ApplyDeleteAccount(ctx context.Context, in *ApplyDeleteAccountReq, opts ...grpc.CallOption) (*ApplyDeleteAccountResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ApplyDeleteAccountResp)
+	err := c.cc.Invoke(ctx, Chat_ApplyDeleteAccount_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatClient) FindDueDeletions(ctx context.Context, in *FindDueDeletionsReq, opts ...grpc.CallOption) (*FindDueDeletionsResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FindDueDeletionsResp)
+	err := c.cc.Invoke(ctx, Chat_FindDueDeletions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatClient) SetLastSeen(ctx context.Context, in *SetLastSeenReq, opts ...grpc.CallOption) (*SetLastSeenResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetLastSeenResp)
+	err := c.cc.Invoke(ctx, Chat_SetLastSeen_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatClient) FindLastSeen(ctx context.Context, in *FindLastSeenReq, opts ...grpc.CallOption) (*FindLastSeenResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FindLastSeenResp)
+	err := c.cc.Invoke(ctx, Chat_FindLastSeen_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatClient) SetTwoStep(ctx context.Context, in *SetTwoStepReq, opts ...grpc.CallOption) (*SetTwoStepResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetTwoStepResp)
+	err := c.cc.Invoke(ctx, Chat_SetTwoStep_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatClient) DisableTwoStep(ctx context.Context, in *DisableTwoStepReq, opts ...grpc.CallOption) (*DisableTwoStepResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DisableTwoStepResp)
+	err := c.cc.Invoke(ctx, Chat_DisableTwoStep_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ChatServer is the server API for Chat service.
 // All implementations must embed UnimplementedChatServer
 // for forward compatibility.
@@ -364,6 +477,20 @@ type ChatServer interface {
 	GetTokenForVideoMeeting(context.Context, *GetTokenForVideoMeetingReq) (*GetTokenForVideoMeetingResp, error)
 	SetAllowRegister(context.Context, *SetAllowRegisterReq) (*SetAllowRegisterResp, error)
 	GetAllowRegister(context.Context, *GetAllowRegisterReq) (*GetAllowRegisterResp, error)
+	// 意见反馈
+	AddFeedback(context.Context, *AddFeedbackReq) (*AddFeedbackResp, error)
+	// 设备: the latest sign-in on each platform, and signing a platform out
+	FindLoginDevices(context.Context, *FindLoginDevicesReq) (*FindLoginDevicesResp, error)
+	SignOutDevices(context.Context, *SignOutDevicesReq) (*SignOutDevicesResp, error)
+	// 注销账号: asked for with an email code, done after the grace period unless the user signs in
+	ApplyDeleteAccount(context.Context, *ApplyDeleteAccountReq) (*ApplyDeleteAccountResp, error)
+	FindDueDeletions(context.Context, *FindDueDeletionsReq) (*FindDueDeletionsResp, error)
+	// 最后在线时间
+	SetLastSeen(context.Context, *SetLastSeenReq) (*SetLastSeenResp, error)
+	FindLastSeen(context.Context, *FindLastSeenReq) (*FindLastSeenResp, error)
+	// 两步验证
+	SetTwoStep(context.Context, *SetTwoStepReq) (*SetTwoStepResp, error)
+	DisableTwoStep(context.Context, *DisableTwoStepReq) (*DisableTwoStepResp, error)
 	mustEmbedUnimplementedChatServer()
 }
 
@@ -442,6 +569,33 @@ func (UnimplementedChatServer) SetAllowRegister(context.Context, *SetAllowRegist
 }
 func (UnimplementedChatServer) GetAllowRegister(context.Context, *GetAllowRegisterReq) (*GetAllowRegisterResp, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetAllowRegister not implemented")
+}
+func (UnimplementedChatServer) AddFeedback(context.Context, *AddFeedbackReq) (*AddFeedbackResp, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AddFeedback not implemented")
+}
+func (UnimplementedChatServer) FindLoginDevices(context.Context, *FindLoginDevicesReq) (*FindLoginDevicesResp, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method FindLoginDevices not implemented")
+}
+func (UnimplementedChatServer) SignOutDevices(context.Context, *SignOutDevicesReq) (*SignOutDevicesResp, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SignOutDevices not implemented")
+}
+func (UnimplementedChatServer) ApplyDeleteAccount(context.Context, *ApplyDeleteAccountReq) (*ApplyDeleteAccountResp, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ApplyDeleteAccount not implemented")
+}
+func (UnimplementedChatServer) FindDueDeletions(context.Context, *FindDueDeletionsReq) (*FindDueDeletionsResp, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method FindDueDeletions not implemented")
+}
+func (UnimplementedChatServer) SetLastSeen(context.Context, *SetLastSeenReq) (*SetLastSeenResp, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetLastSeen not implemented")
+}
+func (UnimplementedChatServer) FindLastSeen(context.Context, *FindLastSeenReq) (*FindLastSeenResp, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method FindLastSeen not implemented")
+}
+func (UnimplementedChatServer) SetTwoStep(context.Context, *SetTwoStepReq) (*SetTwoStepResp, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetTwoStep not implemented")
+}
+func (UnimplementedChatServer) DisableTwoStep(context.Context, *DisableTwoStepReq) (*DisableTwoStepResp, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DisableTwoStep not implemented")
 }
 func (UnimplementedChatServer) mustEmbedUnimplementedChatServer() {}
 func (UnimplementedChatServer) testEmbeddedByValue()              {}
@@ -878,6 +1032,168 @@ func _Chat_GetAllowRegister_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Chat_AddFeedback_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AddFeedbackReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServer).AddFeedback(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Chat_AddFeedback_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServer).AddFeedback(ctx, req.(*AddFeedbackReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Chat_FindLoginDevices_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FindLoginDevicesReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServer).FindLoginDevices(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Chat_FindLoginDevices_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServer).FindLoginDevices(ctx, req.(*FindLoginDevicesReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Chat_SignOutDevices_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SignOutDevicesReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServer).SignOutDevices(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Chat_SignOutDevices_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServer).SignOutDevices(ctx, req.(*SignOutDevicesReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Chat_ApplyDeleteAccount_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ApplyDeleteAccountReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServer).ApplyDeleteAccount(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Chat_ApplyDeleteAccount_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServer).ApplyDeleteAccount(ctx, req.(*ApplyDeleteAccountReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Chat_FindDueDeletions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FindDueDeletionsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServer).FindDueDeletions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Chat_FindDueDeletions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServer).FindDueDeletions(ctx, req.(*FindDueDeletionsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Chat_SetLastSeen_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetLastSeenReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServer).SetLastSeen(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Chat_SetLastSeen_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServer).SetLastSeen(ctx, req.(*SetLastSeenReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Chat_FindLastSeen_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FindLastSeenReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServer).FindLastSeen(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Chat_FindLastSeen_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServer).FindLastSeen(ctx, req.(*FindLastSeenReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Chat_SetTwoStep_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetTwoStepReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServer).SetTwoStep(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Chat_SetTwoStep_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServer).SetTwoStep(ctx, req.(*SetTwoStepReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Chat_DisableTwoStep_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DisableTwoStepReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServer).DisableTwoStep(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Chat_DisableTwoStep_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServer).DisableTwoStep(ctx, req.(*DisableTwoStepReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Chat_ServiceDesc is the grpc.ServiceDesc for Chat service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -976,6 +1292,42 @@ var Chat_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetAllowRegister",
 			Handler:    _Chat_GetAllowRegister_Handler,
+		},
+		{
+			MethodName: "AddFeedback",
+			Handler:    _Chat_AddFeedback_Handler,
+		},
+		{
+			MethodName: "FindLoginDevices",
+			Handler:    _Chat_FindLoginDevices_Handler,
+		},
+		{
+			MethodName: "SignOutDevices",
+			Handler:    _Chat_SignOutDevices_Handler,
+		},
+		{
+			MethodName: "ApplyDeleteAccount",
+			Handler:    _Chat_ApplyDeleteAccount_Handler,
+		},
+		{
+			MethodName: "FindDueDeletions",
+			Handler:    _Chat_FindDueDeletions_Handler,
+		},
+		{
+			MethodName: "SetLastSeen",
+			Handler:    _Chat_SetLastSeen_Handler,
+		},
+		{
+			MethodName: "FindLastSeen",
+			Handler:    _Chat_FindLastSeen_Handler,
+		},
+		{
+			MethodName: "SetTwoStep",
+			Handler:    _Chat_SetTwoStep_Handler,
+		},
+		{
+			MethodName: "DisableTwoStep",
+			Handler:    _Chat_DisableTwoStep_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

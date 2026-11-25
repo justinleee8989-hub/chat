@@ -15,10 +15,14 @@
 package chat
 
 import (
+	"strings"
+	"unicode/utf8"
+
 	"github.com/openimsdk/chat/pkg/common/constant"
 	chatdb "github.com/openimsdk/chat/pkg/common/db/table/chat"
 	"time"
 
+	"github.com/openimsdk/protocol/wrapperspb"
 	"github.com/openimsdk/tools/errs"
 
 	"github.com/openimsdk/chat/pkg/protocol/chat"
@@ -64,6 +68,24 @@ func ToDBAttributeUpdate(req *chat.UpdateUserInfoReq) (map[string]any, error) {
 	}
 	if req.GlobalRecvMsgOpt != nil {
 		update["global_recv_msg_opt"] = req.GlobalRecvMsgOpt.Value
+	}
+	if req.Bio != nil {
+		update["bio"] = strings.TrimSpace(req.Bio.Value)
+	}
+	if req.BirthVisibility != nil {
+		update["birth_visibility"] = req.BirthVisibility.Value
+	}
+	if req.AllowCall != nil {
+		update["allow_call"] = req.AllowCall.Value
+	}
+	if req.AllowGroupInvite != nil {
+		update["allow_group_invite"] = req.AllowGroupInvite.Value
+	}
+	if req.AllowLastSeen != nil {
+		update["allow_last_seen"] = req.AllowLastSeen.Value
+	}
+	if req.AutoDelete != nil {
+		update["auto_delete"] = req.AutoDelete.Value
 	}
 	//if len(update) == 0 {
 	//	return nil, errs.ErrArgs.WrapMsg("no update info")
@@ -122,4 +144,30 @@ func ToDBCredentialUpdate(req *chat.UpdateUserInfoReq, allowChange bool) ([]*cha
 	}
 
 	return update, del, nil
+}
+
+// checkProfileSettings rejects a bio, birthday or privacy choice the app could not have offered.
+func checkProfileSettings(req *chat.UpdateUserInfoReq) error {
+	if req.Bio != nil && utf8.RuneCountInString(strings.TrimSpace(req.Bio.Value)) > constant.BioMaxLength {
+		return errs.ErrArgs.WrapMsg("bio is too long")
+	}
+	if req.Birth != nil && (req.Birth.Value < 0 || req.Birth.Value > time.Now().UnixMilli()) {
+		return errs.ErrArgs.WrapMsg("birth must be a past date")
+	}
+	if req.Gender != nil && (req.Gender.Value < 0 || req.Gender.Value > 2) {
+		return errs.ErrArgs.WrapMsg("invalid gender")
+	}
+	if req.AllowAddFriend != nil && req.AllowAddFriend.Value != constant.OrdinaryUserAddFriendEnable &&
+		req.AllowAddFriend.Value != constant.OrdinaryUserAddFriendDisable {
+		return errs.ErrArgs.WrapMsg("invalid allowAddFriend")
+	}
+	if req.AutoDelete != nil && !constant.ValidAutoDelete(req.AutoDelete.Value) {
+		return errs.ErrArgs.WrapMsg("invalid autoDelete")
+	}
+	for _, v := range []*wrapperspb.Int32Value{req.BirthVisibility, req.AllowCall, req.AllowGroupInvite, req.AllowLastSeen} {
+		if v != nil && (v.Value < constant.AudienceEveryone || v.Value > constant.AudienceNobody) {
+			return errs.ErrArgs.WrapMsg("invalid privacy setting")
+		}
+	}
+	return nil
 }

@@ -36,10 +36,18 @@ var (
 
 	// Codes the app tells apart: each is one thing for the user to know, put into words by the app
 	// in its own language. A code keeps its meaning once used; a new meaning takes a new code.
-	ErrFeatureDisabled  = errs.NewCodeError(20201, "FeatureDisabled")  // calls, message extras or read receipts are not set up on this server
-	ErrRetryLater       = errs.NewCodeError(20202, "RetryLater")       // busy or not ready yet; the same request may work shortly
-	ErrCallBusy         = errs.NewCodeError(20203, "CallBusy")         // the other user is in another call
-	ErrCallEnded        = errs.NewCodeError(20204, "CallEnded")        // the call changed state or ended meanwhile
-	ErrMessageConflict  = errs.NewCodeError(20205, "MessageConflict")  // the message was changed since the client read it
-	ErrReadReceiptLimit = errs.NewCodeError(20206, "ReadReceiptLimit") // the group is too large for per-member read details
+	ErrFeatureDisabled   = errs.NewCodeError(20201, "FeatureDisabled")   // calls, message extras or read receipts are not set up on this server
+	ErrRetryLater        = errs.NewCodeError(20202, "RetryLater")        // busy or not ready yet; the same request may work shortly
+	ErrCallBusy          = errs.NewCodeError(20203, "CallBusy")          // the other user is in another call
+	ErrCallEnded         = errs.NewCodeError(20204, "CallEnded")         // the call changed state or ended meanwhile
+	ErrMessageConflict   = errs.NewCodeError(20205, "MessageConflict")   // the message was changed since the client read it
+	ErrReadReceiptLimit  = errs.NewCodeError(20206, "ReadReceiptLimit")  // the group is too large for per-member read details
+	ErrRefuseCall        = errs.NewCodeError(20207, "RefuseCall")        // the callee does not take calls from the caller
+	ErrRefuseGroupInvite = errs.NewCodeError(20208, "RefuseGroupInvite") // an invited user does not let the inviter add them to a group
+	ErrOwnsGroups        = errs.NewCodeError(20209, "OwnsGroups")        // the account still owns groups; they are handed over or dismissed first
+	ErrNoEmail           = errs.NewCodeError(20210, "NoEmail")           // the account has no email to send a code to
+	ErrTwoStepRequired   = errs.NewCodeError(20211, "TwoStepRequired")   // the extra password is needed to sign in on this device; errDlt is its hint
+	ErrTwoStepWrong      = errs.NewCodeError(20212, "TwoStepWrong")      // the extra password is wrong
+	ErrTwoStepLocked     = errs.NewCodeError(20213, "TwoStepLocked")     // too many wrong extra passwords; try again later
+	ErrTwoStepSame       = errs.NewCodeError(20214, "TwoStepSame")       // the extra password is the same as the login password
 )

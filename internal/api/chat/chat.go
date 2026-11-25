@@ -59,6 +59,8 @@ type Api struct {
 	chatClient  chatpb.ChatClient
 	adminClient admin.AdminClient
 	imApiCaller imapi.CallerInterface
+	// imURL is OpenIM's API, for the calls imApiCaller does not have (account_settings.go).
+	imURL string
 }
 
 // ################## ACCOUNT ##################
@@ -197,9 +199,10 @@ func (o *Api) Login(c *gin.Context) {
 		return
 	}
 	apiresp.GinSuccess(c, &apistruct.LoginResp{
-		ImToken:   imToken,
-		UserID:    resp.UserID,
-		ChatToken: resp.ChatToken,
+		ImToken:          imToken,
+		UserID:           resp.UserID,
+		ChatToken:        resp.ChatToken,
+		DeletionCanceled: resp.DeletionCanceled,
 	})
 }
 
@@ -245,6 +248,11 @@ func (o *Api) UpdateUserInfo(c *gin.Context) {
 		apiresp.GinError(c, err)
 		return
 	}
+	// OpenIM keeps only the name and avatar; a change to anything else stays here.
+	if req.Nickname == nil && req.FaceURL == nil {
+		apiresp.GinSuccess(c, apistruct.UpdateUserInfoResp{})
+		return
+	}
 
 	var imToken string
 	imToken, err = o.imApiCaller.ImAdminTokenWithDefaultAdmin(c)
@@ -274,17 +282,20 @@ func (o *Api) UpdateUserInfo(c *gin.Context) {
 	apiresp.GinSuccess(c, apistruct.UpdateUserInfoResp{})
 }
 
-func (o *Api) FindUserPublicInfo(c *gin.Context) {
-	a2r.Call(c, chatpb.ChatClient.FindUserPublicInfo, o.chatClient)
-}
-
-func (o *Api) FindUserFullInfo(c *gin.Context) {
-	a2r.Call(c, chatpb.ChatClient.FindUserFullInfo, o.chatClient)
-}
-
 type selfProfileResponse struct {
 	UserID string `json:"userID"`
 	Email  string `json:"email"`
+	// The profile and privacy settings the app's settings pages show and change.
+	Gender           int32  `json:"gender"`
+	Birth            int64  `json:"birth"`
+	Bio              string `json:"bio"`
+	BirthVisibility  int32  `json:"birthVisibility"`
+	AllowAddFriend   int32  `json:"allowAddFriend"`
+	AllowCall        int32  `json:"allowCall"`
+	AllowGroupInvite int32  `json:"allowGroupInvite"`
+	AllowLastSeen    int32  `json:"allowLastSeen"`
+	AutoDelete       int32  `json:"autoDelete"`
+	TwoStep          bool   `json:"twoStep"`
 }
 
 // FindSelfProfile reads only the authenticated user's profile. The actor ID is
@@ -304,22 +315,20 @@ func (o *Api) FindSelfProfile(c *gin.Context) {
 	for _, user := range resp.Users {
 		if user != nil && user.UserID == actor {
 			result.Email = user.Email
+			result.Gender = user.Gender
+			result.Birth = user.Birth
+			result.Bio = user.Bio
+			result.BirthVisibility = user.BirthVisibility
+			result.AllowAddFriend = user.AllowAddFriend
+			result.AllowCall = user.AllowCall
+			result.AllowGroupInvite = user.AllowGroupInvite
+			result.AllowLastSeen = user.AllowLastSeen
+			result.AutoDelete = user.AutoDelete
+			result.TwoStep = user.TwoStep
 			break
 		}
 	}
 	apiresp.GinSuccess(c, result)
-}
-
-func (o *Api) FindUserByContact(c *gin.Context) {
-	a2r.Call(c, chatpb.ChatClient.FindUserByContact, o.chatClient)
-}
-
-func (o *Api) SearchUserFullInfo(c *gin.Context) {
-	a2r.Call(c, chatpb.ChatClient.SearchUserFullInfo, o.chatClient)
-}
-
-func (o *Api) SearchUserPublicInfo(c *gin.Context) {
-	a2r.Call(c, chatpb.ChatClient.SearchUserPublicInfo, o.chatClient)
 }
 
 func (o *Api) GetTokenForVideoMeeting(c *gin.Context) {

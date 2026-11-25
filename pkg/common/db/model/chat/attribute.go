@@ -52,6 +52,10 @@ func NewAttribute(db *mongo.Database) (chat.AttributeInterface, error) {
 				{Key: "phone_number", Value: 1},
 			},
 		},
+		{
+			Keys:    bson.D{{Key: "delete_time", Value: 1}},
+			Options: options.Index().SetSparse(true),
+		},
 	})
 	if err != nil {
 		return nil, errs.Wrap(err)
@@ -175,4 +179,17 @@ func (o *Attribute) Delete(ctx context.Context, userIDs []string) error {
 		return nil
 	}
 	return mongoutil.DeleteMany(ctx, o.coll, bson.M{"user_id": bson.M{"$in": userIDs}})
+}
+
+func (o *Attribute) FindDueDeletion(ctx context.Context, before int64, limit int64) ([]string, error) {
+	opts := options.Find().SetProjection(bson.M{"user_id": 1}).SetLimit(limit)
+	found, err := mongoutil.Find[*chat.Attribute](ctx, o.coll, bson.M{"delete_time": bson.M{"$gt": 0, "$lte": before}}, opts)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(found))
+	for _, attr := range found {
+		ids = append(ids, attr.UserID)
+	}
+	return ids, nil
 }

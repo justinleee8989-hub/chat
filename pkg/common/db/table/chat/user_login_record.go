@@ -25,6 +25,8 @@ type UserLoginRecord struct {
 	IP        string    `bson:"ip"`
 	DeviceID  string    `bson:"device_id"`
 	Platform  string    `bson:"platform"`
+	// SignedOut marks the platform signed out from 设备 at LoginTime; it is not a sign-in.
+	SignedOut bool `bson:"signed_out,omitempty"`
 }
 
 func (UserLoginRecord) TableName() string {
@@ -35,4 +37,6 @@ type UserLoginRecordInterface interface {
 	Create(ctx context.Context, records ...*UserLoginRecord) error
 	CountTotal(ctx context.Context, before *time.Time) (int64, error)
 	CountRangeEverydayTotal(ctx context.Context, start *time.Time, end *time.Time) (map[string]int64, int64, error)
+	// Latest is a user's newest record on each platform since a time.
+	Latest(ctx context.Context, userID string, since time.Time) ([]*UserLoginRecord, error)
 }
