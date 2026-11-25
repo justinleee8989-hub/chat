@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/openimsdk/protocol/auth"
+	constantpb "github.com/openimsdk/protocol/constant"
 	"github.com/openimsdk/protocol/group"
 	"github.com/openimsdk/protocol/msggateway"
 	"github.com/openimsdk/protocol/relation"
@@ -40,6 +41,9 @@ var (
 	joinedGroups      = imapi.NewApiCaller[group.GetJoinedGroupListReq, group.GetJoinedGroupListResp]("/group/get_joined_group_list")
 	quitGroup         = imapi.NewApiCaller[group.QuitGroupReq, group.QuitGroupResp]("/group/quit_group")
 	deleteFriend      = imapi.NewApiCaller[relation.DeleteFriendReq, relation.DeleteFriendResp]("/friend/delete_friend")
+	groupMembers      = imapi.NewApiCaller[group.GetGroupMemberListReq, group.GetGroupMemberListResp]("/group/get_group_member_list")
+	transferGroup     = imapi.NewApiCaller[group.TransferGroupOwnerReq, group.TransferGroupOwnerResp]("/group/transfer_group")
+	dismissGroup      = imapi.NewApiCaller[group.DismissGroupReq, group.DismissGroupResp]("/group/dismiss_group")
 )
 
 // onlineUsers is OpenIM's answer to get_users_online_status (a list, not its protobuf message),
@@ -296,9 +300,12 @@ func (o *Api) deleteAccountNow(ctx context.Context, user string) error {
 		return err
 	}
 	for _, g := range groups {
-		// An owner cannot quit; the app made them hand over or dismiss the group before asking.
+		// The app made them hand over or dismiss their groups before asking, but one may have been
+		// handed to them since. An owner cannot quit, so it goes to someone else first.
 		if g.OwnerUserID == user {
-			log.ZWarn(imCtx, "delete account: still owns a group", nil, "userID", user, "groupID", g.GroupID)
+			if err = o.giveUpGroup(imCtx, g.GroupID, user); err != nil {
+				return err
+			}
 			continue
 		}
 		if _, err = quitGroup.Call(imCtx, o.imURL, &group.QuitGroupReq{GroupID: g.GroupID, UserID: user}); err != nil {
@@ -310,4 +317,41 @@ func (o *Api) deleteAccountNow(ctx context.Context, user string) error {
 	}
 	_, err = o.chatClient.DelUserAccount(ctx, &chatpb.DelUserAccountReq{UserIDs: []string{user}})
 	return err
+}
+
+// giveUpGroup hands a group the deleted user owns to its first admin, or else its first other
+// member, and dismisses it when there is no one else.
+func (o *Api) giveUpGroup(ctx context.Context, groupID, owner string) error {
+	resp, err := groupMembers.Call(ctx, o.imURL, &group.GetGroupMemberListReq{
+		GroupID:    groupID,
+		Pagination: &sdkws.RequestPagination{PageNumber: 1, ShowNumber: 100},
+	})
+	if err != nil {
+		return err
+	}
+	next := groupSuccessor(resp.Members, owner)
+	if next == "" {
+		_, err = dismissGroup.Call(ctx, o.imURL, &group.DismissGroupReq{GroupID: groupID, DeleteMember: true})
+		return err
+	}
+	_, err = transferGroup.Call(ctx, o.imURL, &group.TransferGroupOwnerReq{GroupID: groupID, OldOwnerUserID: owner, NewOwnerUserID: next})
+	return err
+}
+
+// groupSuccessor is who takes a group over from owner: an admin if there is one, else any other
+// member, in the order OpenIM lists them; "" when owner is alone.
+func groupSuccessor(members []*sdkws.GroupMemberFullInfo, owner string) string {
+	next := ""
+	for _, m := range members {
+		if m == nil || m.UserID == owner {
+			continue
+		}
+		if m.RoleLevel == constantpb.GroupAdmin {
+			return m.UserID
+		}
+		if next == "" {
+			next = m.UserID
+		}
+	}
+	return next
 }

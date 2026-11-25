@@ -35,8 +35,33 @@
 | 20204 | CallEnded | 通话状态已改变或已结束 |
 | 20205 | MessageConflict | 消息在客户端读取后已被修改 |
 | 20206 | ReadReceiptLimit | 群成员过多，不提供逐人已读明细 |
+| 20207 | RefuseCall | 对方的「谁可以给我打电话」不允许主叫 |
+| 20208 | RefuseGroupInvite | 被邀请人的「谁可以拉我进群」不允许邀请人，App 改发入群邀请 |
+| 20209 | OwnsGroups | 注销前账号仍是群主，需先转让或解散 |
+| 20210 | NoEmail | 账号没有邮箱，无法发送注销/两步验证验证码 |
+| 20211 | TwoStepRequired | 此设备登录需要两步验证的额外密码；`errDlt` 是用户自己设置的提示 |
+| 20212 | TwoStepWrong | 额外密码不正确 |
+| 20213 | TwoStepLocked | 额外密码错误次数过多，稍后再试 |
+| 20214 | TwoStepSame | 额外密码不能与登录密码相同 |
 
 参数问题仍为 1001 ArgsError，无权限仍为 1002 NoPermissionError，其他失败为 500。领域包（`rtcauthority`、`messageextras`）的哨兵错误保持普通 Go 错误，`errors.Is` 按原值判断；只有 HTTP 层把它们转成错误码。
+
+## 设置接口（2026-11-26）
+
+均需登录（`/user/*`，只作用于本人）；隐私类设置仍通过 `/user/update` 保存，并在 `/user/find/*`、`/user/self` 中返回。
+
+| 接口 | 用途 |
+| --- | --- |
+| `/user/feedback` | 意见反馈：正文、最多 3 张截图，每人每天 20 条 |
+| `/user/devices`、`/user/devices/sign_out` | 各平台最近登录及是否在线；按平台下线 |
+| `/user/delete` | 注销：邮箱验证码（usedFor 4），7 天等待期，期间登录即取消；到期由 chat-api 每 10 分钟清理（仍是群主的群转给管理员或其他成员，没人则解散） |
+| `/user/last_seen` | 按对方「最后在线」设置返回准确时间或大致范围 |
+| `/user/two_step/set`、`/user/two_step/disable` | 两步验证：邮箱验证码（usedFor 5）后设置额外密码（md5，bcrypt 保存）；关闭需当前额外密码 |
+| `/user/conversation/auto_delete` | 会话自动删除时间（单聊任一方，群仅群主/管理员），写入 OpenIM 会话的 msgDestruct 设置 |
+
+`/account/login` 新增 `deviceID`、`twoStepPassword`、`twoStepResetCode`（邮箱验证码，关闭两步验证后登录），响应新增 `deletionCanceled`。生日可见范围由 chat-api 按好友关系裁剪 `/user/find/*`、`/user/search/*` 的 `birth`。
+
+谁可以加好友、拉进群、建群时拉人，由 OpenIM 的 before-webhook（`callbackBeforeAddFriendCommand`、`callbackBeforeInviteJoinGroupCommand`、`callbackBeforeCreateGroupCommand`）回调 `/callback/openim_webhook/<secret>` 判断；上线/下线 webhook 记录最后在线。部署配置见 `local-deploy/compose.settings-privacy.yaml`（三个 before-webhook 需 `failedContinue=false`）。
 
 ## 表情策略
 

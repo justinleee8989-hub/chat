@@ -25,6 +25,9 @@ import (
 //	webhooks.beforeInviteUserToGroup.enable: true
 //	webhooks.beforeCreateGroup.enable: true
 //
+// and failedContinue: false on all three, so the action is refused, not let through, when this
+// service cannot be reached (local-deploy/compose.settings-privacy.yaml sets both).
+//
 // The invitation webhook needs OpenIM to send inviterUserID (open-im-server
 // feat/invite-webhook-inviter); without it, an invitation is let through only to people who
 // accept one from anyone.
