@@ -301,12 +301,16 @@ func (o *Api) deleteAccountNow(ctx context.Context, user string) error {
 	}
 	for _, g := range groups {
 		// The app made them hand over or dismiss their groups before asking, but one may have been
-		// handed to them since. An owner cannot quit, so it goes to someone else first.
+		// handed to them since. An owner cannot quit, so it goes to someone else first; a group
+		// with no one else in it is dismissed instead.
 		if g.OwnerUserID == user {
-			if err = o.giveUpGroup(imCtx, g.GroupID, user); err != nil {
+			dismissed, err := o.giveUpGroup(imCtx, g.GroupID, user)
+			if err != nil {
 				return err
 			}
-			continue
+			if dismissed {
+				continue
+			}
 		}
 		if _, err = quitGroup.Call(imCtx, o.imURL, &group.QuitGroupReq{GroupID: g.GroupID, UserID: user}); err != nil {
 			return err
@@ -320,22 +324,23 @@ func (o *Api) deleteAccountNow(ctx context.Context, user string) error {
 }
 
 // giveUpGroup hands a group the deleted user owns to its first admin, or else its first other
-// member, and dismisses it when there is no one else.
-func (o *Api) giveUpGroup(ctx context.Context, groupID, owner string) error {
+// member, and dismisses it when there is no one else; dismissed says which. A handed-over group
+// still has the user as a member, to quit as usual.
+func (o *Api) giveUpGroup(ctx context.Context, groupID, owner string) (dismissed bool, err error) {
 	resp, err := groupMembers.Call(ctx, o.imURL, &group.GetGroupMemberListReq{
 		GroupID:    groupID,
 		Pagination: &sdkws.RequestPagination{PageNumber: 1, ShowNumber: 100},
 	})
 	if err != nil {
-		return err
+		return false, err
 	}
 	next := groupSuccessor(resp.Members, owner)
 	if next == "" {
 		_, err = dismissGroup.Call(ctx, o.imURL, &group.DismissGroupReq{GroupID: groupID, DeleteMember: true})
-		return err
+		return true, err
 	}
 	_, err = transferGroup.Call(ctx, o.imURL, &group.TransferGroupOwnerReq{GroupID: groupID, OldOwnerUserID: owner, NewOwnerUserID: next})
-	return err
+	return false, err
 }
 
 // groupSuccessor is who takes a group over from owner: an admin if there is one, else any other
