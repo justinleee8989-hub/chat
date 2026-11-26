@@ -17,6 +17,7 @@ import (
 	"github.com/openimsdk/tools/apiresp"
 	"github.com/openimsdk/tools/errs"
 	"github.com/openimsdk/tools/log"
+	"github.com/openimsdk/tools/utils/datautil"
 
 	chatconstant "github.com/openimsdk/chat/pkg/common/constant"
 	"github.com/openimsdk/chat/pkg/common/imapi"
@@ -282,6 +283,19 @@ func (o *Api) SetAutoDelete(c *gin.Context) {
 		if _, err := setConversations.Call(ctx, o.imURL, &conversation.SetConversationsReq{UserIDs: ids.UserIDs, Conversation: conv}); err != nil {
 			apiresp.GinError(c, err)
 			return
+		}
+		// Someone who joined while this ran may have been given the old time; anyone joining from
+		// now on is given the new one.
+		later, err := groupMemberIDs.Call(ctx, o.imURL, &group.GetGroupMemberUserIDsReq{GroupID: groupID})
+		if err != nil {
+			apiresp.GinError(c, err)
+			return
+		}
+		if joined := datautil.SliceSub(later.UserIDs, ids.UserIDs); len(joined) > 0 {
+			if _, err := setConversations.Call(ctx, o.imURL, &conversation.SetConversationsReq{UserIDs: joined, Conversation: conv}); err != nil {
+				apiresp.GinError(c, err)
+				return
+			}
 		}
 	} else {
 		apiresp.GinError(c, errs.ErrArgs.WrapMsg("not a conversation of the user"))
