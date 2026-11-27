@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/openimsdk/chat/internal/api/util"
+	"github.com/openimsdk/chat/pkg/appupdate"
 
 	"github.com/gin-gonic/gin"
 	"github.com/openimsdk/chat/pkg/common/apistruct"
@@ -58,6 +59,8 @@ type Api struct {
 	*util.Api
 	chatClient  chatpb.ChatClient
 	adminClient admin.AdminClient
+	// appUpdates is the update bucket (app_update.go); nil when app updates are off.
+	appUpdates  *appupdate.Blobs
 	imApiCaller imapi.CallerInterface
 	// imURL is OpenIM's API, for the calls imApiCaller does not have (account_settings.go).
 	imURL string

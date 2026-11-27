@@ -15,7 +15,9 @@
 package admin
 
 import (
+	"github.com/openimsdk/chat/pkg/appupdate"
 	"github.com/openimsdk/chat/pkg/common/constant"
+	admindb "github.com/openimsdk/chat/pkg/common/db/table/admin"
 	"github.com/openimsdk/tools/errs"
 	"github.com/openimsdk/tools/utils/datautil"
 )
@@ -384,6 +386,71 @@ func (x *SearchAdminAccountReq) Check() error {
 	}
 	if x.Pagination.PageNumber == 0 {
 		return errs.ErrArgs.WrapMsg("pageNumber is empty")
+	}
+	return nil
+}
+
+func (x *RegisterAppUpdateReq) Check() error {
+	switch {
+	case !appupdate.ValidID(x.Id):
+		return errs.ErrArgs.WrapMsg("id must be a lower-case UUID")
+	case !appupdate.ValidPlatform(x.Platform):
+		return errs.ErrArgs.WrapMsg("platform must be ios or android")
+	case x.Channel != "" && !appupdate.ValidChannel(x.Channel):
+		return errs.ErrArgs.WrapMsg("channel is not a channel name")
+	case !appupdate.ValidRuntimeVersion(x.RuntimeVersion):
+		return errs.ErrArgs.WrapMsg("runtimeVersion is required")
+	case x.RolloutPercent != nil && (x.RolloutPercent.Value < 0 || x.RolloutPercent.Value > 100):
+		return errs.ErrArgs.WrapMsg("rolloutPercent must be 0 to 100")
+	case len(x.Message) > 500:
+		return errs.ErrArgs.WrapMsg("message is longer than 500")
+	}
+	return nil
+}
+
+func (x *GetAppUpdateReq) Check() error {
+	if x.Id == "" {
+		return errs.ErrArgs.WrapMsg("id is empty")
+	}
+	return nil
+}
+
+func (x *SearchAppUpdateReq) Check() error {
+	if x.Pagination == nil || x.Pagination.PageNumber < 1 || x.Pagination.ShowNumber < 1 || x.Pagination.ShowNumber > 100 {
+		return errs.ErrArgs.WrapMsg("pagination (pageNumber from 1, showNumber 1 to 100) is required")
+	}
+	return nil
+}
+
+func (x *SetAppUpdateStatusReq) Check() error {
+	if x.Id == "" {
+		return errs.ErrArgs.WrapMsg("id is empty")
+	}
+	switch x.Status {
+	case admindb.AppUpdateStatusDraft, admindb.AppUpdateStatusPublished, admindb.AppUpdateStatusPaused:
+		return nil
+	}
+	return errs.ErrArgs.WrapMsg("status must be draft, published or paused")
+}
+
+func (x *SetAppUpdateRolloutReq) Check() error {
+	if x.Id == "" || x.Percent == nil || x.Percent.Value < 0 || x.Percent.Value > 100 {
+		return errs.ErrArgs.WrapMsg("id and percent (0 to 100) are required")
+	}
+	return nil
+}
+
+func (x *PickAppUpdateReq) Check() error {
+	if !appupdate.ValidPlatform(x.Platform) || !appupdate.ValidRuntimeVersion(x.RuntimeVersion) || !appupdate.ValidChannel(x.Channel) {
+		return errs.ErrArgs.WrapMsg("platform, runtimeVersion and channel are required")
+	}
+	return nil
+}
+
+func (x *ReportAppUpdateLaunchReq) Check() error {
+	if !appupdate.ValidID(x.UpdateId) || x.DeviceId == "" || len(x.DeviceId) > 128 ||
+		(x.Status != admindb.AppUpdateLaunchSuccess && x.Status != admindb.AppUpdateLaunchFailure) {
+		return errs.ErrArgs.WrapMsg("updateId, deviceId and status (success or failure) are required")
 	}
 	return nil
 }

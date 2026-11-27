@@ -39,6 +39,7 @@ func NewAdminRpcCmd() *AdminRpcCmd {
 		config.DiscoveryConfigFileName: &ret.adminConfig.Discovery,
 		config.MongodbConfigFileName:   &ret.adminConfig.MongodbConfig,
 		config.ShareFileName:           &ret.adminConfig.Share,
+		config.AppUpdateCfgFileName:    &ret.adminConfig.AppUpdate,
 	}
 	ret.RootCmd = NewRootCmd(program.GetProcessName(), WithConfigMap(ret.configMap))
 	ret.ctx = context.WithValue(context.Background(), "version", config.Version)
@@ -63,6 +64,7 @@ func (a *AdminRpcCmd) runE() error {
 			config.MongodbConfigFileName,
 			config.ShareFileName,
 			config.LogConfigFileName,
+			config.AppUpdateCfgFileName,
 		}, nil,
 		admin.Start)
 }

@@ -7,6 +7,7 @@ import (
 	"math/rand"
 	"time"
 
+	"github.com/openimsdk/chat/pkg/appupdate"
 	"github.com/openimsdk/chat/pkg/common/config"
 	"github.com/openimsdk/chat/pkg/common/constant"
 	"github.com/openimsdk/chat/pkg/common/db/database"
@@ -32,6 +33,7 @@ type Config struct {
 	MongodbConfig config.Mongo
 	Discovery     config.Discovery
 	Share         config.Share
+	AppUpdate     config.AppUpdate
 
 	RuntimeEnv string
 }
@@ -65,6 +67,14 @@ func Start(ctx context.Context, config *Config, client discovery.SvcDiscoveryReg
 		Expires: time.Duration(config.RpcConfig.TokenPolicy.Expire) * time.Hour * 24,
 		Secret:  config.RpcConfig.Secret,
 	}
+	if srv.AppUpdates.storage, err = appupdate.OpenStorage(ctx, &config.AppUpdate); err != nil {
+		return err
+	}
+	if srv.AppUpdates.storage != nil {
+		if srv.AppUpdates.verifier, err = appupdate.OpenVerifier(&config.AppUpdate); err != nil {
+			return err
+		}
+	}
 	if err := srv.initAdmin(ctx, config.Share.ChatAdmin, config.Share.OpenIM.AdminUserID); err != nil {
 		return err
 	}
@@ -77,6 +87,8 @@ type adminServer struct {
 	Database database.AdminDatabaseInterface
 	Chat     *chatClient.ChatClient
 	Token    *tokenverify.Token
+	// AppUpdates is 热更新's storage and signature check (app-update.yml).
+	AppUpdates appUpdates
 }
 
 func (o *adminServer) initAdmin(ctx context.Context, admins []string, imUserID string) error {

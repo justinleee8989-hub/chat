@@ -34,6 +34,7 @@ type Config struct {
 	Discovery config.Discovery
 	Share     config.Share
 	Redis     config.Redis
+	AppUpdate config.AppUpdate
 
 	RuntimeEnv string
 }
@@ -73,6 +74,9 @@ func Start(ctx context.Context, index int, cfg *Config) error {
 	adminApi.imURL = cfg.Share.OpenIM.ApiURL
 	go adminApi.deleteDueAccounts(ctx)
 	if err := adminApi.initRTC(ctx, cfg.Share.OpenIM.ApiURL); err != nil {
+		return err
+	}
+	if err := adminApi.initAppUpdates(ctx, &cfg.AppUpdate); err != nil {
 		return err
 	}
 	mwApi := chatmw.New(adminClient)
@@ -171,6 +175,14 @@ func SetChatRoute(router gin.IRouter, chat *Api, mw *chatmw.MW) {
 	applicationGroup := router.Group("application")
 	applicationGroup.POST("/latest_version", chat.LatestApplicationVersion)
 	applicationGroup.POST("/page_versions", chat.PageApplicationVersion)
+
+	// 热更新 and desktop updates (app_update.go), without a token.
+	appUpdateGroup := router.Group("/app_update")
+	appUpdateGroup.GET("/manifest", chat.AppUpdateManifest)
+	appUpdateGroup.GET("/assets/:key", chat.AppUpdateAsset)
+	appUpdateGroup.POST("/launch", chat.ReportAppUpdateLaunch)
+	appUpdateGroup.GET("/desktop/:channel/:file", chat.DesktopUpdateFile)
+	appUpdateGroup.HEAD("/desktop/:channel/:file", chat.DesktopUpdateFile)
 
 	router.Group("/callback").POST("/open_im", chat.OpenIMCallback) // Callback
 	// OpenIM after-webhooks, secured by the secret in the path (group_read_webhook.go).

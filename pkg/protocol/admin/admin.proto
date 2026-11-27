@@ -542,6 +542,105 @@ message PageApplicationVersionResp {
 }
 
 
+// 热更新 (app updates): signed expo-updates manifests and roll-back directives, registered by the
+// release script and served to the app. Bodies are passed on exactly as signed.
+message AppUpdate {
+  string id = 1;
+  string kind = 2; // update or rollback
+  string channel = 3;
+  string platform = 4;
+  string runtimeVersion = 5;
+  string status = 6; // draft, published or paused
+  int32 rolloutPercent = 7;
+  int64 commitTime = 8; // unix ms
+  string body = 9; // only from GetAppUpdate and PickAppUpdate
+  string signature = 10;
+  repeated string assetKeys = 11;
+  string message = 12;
+  int64 launchSuccess = 13;
+  int64 launchFailure = 14;
+  string createdBy = 15;
+  int64 createTime = 16;
+  int64 updateTime = 17;
+  int64 publishTime = 18;
+}
+
+message RegisterAppUpdateReq {
+  string id = 1;
+  string kind = 2;
+  string channel = 3;
+  string platform = 4;
+  string runtimeVersion = 5;
+  string body = 6;
+  string signature = 7;
+  string message = 8;
+  openim.protobuf.Int32Value rolloutPercent = 9; // default 100
+}
+
+message RegisterAppUpdateResp {
+  AppUpdate update = 1;
+}
+
+message GetAppUpdateReq {
+  string id = 1;
+}
+
+message GetAppUpdateResp {
+  AppUpdate update = 1;
+}
+
+message SearchAppUpdateReq {
+  string channel = 1;
+  string platform = 2;
+  string runtimeVersion = 3;
+  string status = 4;
+  openim.sdkws.RequestPagination pagination = 5;
+}
+
+message SearchAppUpdateResp {
+  int64 total = 1;
+  repeated AppUpdate updates = 2;
+}
+
+message SetAppUpdateStatusReq {
+  string id = 1;
+  string status = 2;
+}
+
+message SetAppUpdateStatusResp {
+
+}
+
+message SetAppUpdateRolloutReq {
+  string id = 1;
+  openim.protobuf.Int32Value percent = 2;
+}
+
+message SetAppUpdateRolloutResp {
+
+}
+
+message PickAppUpdateReq {
+  string channel = 1;
+  string platform = 2;
+  string runtimeVersion = 3;
+  string deviceID = 4;
+}
+
+message PickAppUpdateResp {
+  AppUpdate update = 1; // none when there is nothing to hand out
+}
+
+message ReportAppUpdateLaunchReq {
+  string updateId = 1;
+  string deviceId = 2;
+  string status = 3; // success or failure
+}
+
+message ReportAppUpdateLaunchResp {
+
+}
+
 service admin {
   // Login
   rpc Login(LoginReq) returns (LoginResp);
@@ -620,4 +719,13 @@ service admin {
   rpc UpdateApplicationVersion(UpdateApplicationVersionReq) returns (UpdateApplicationVersionResp);
   rpc DeleteApplicationVersion(DeleteApplicationVersionReq) returns (DeleteApplicationVersionResp);
   rpc PageApplicationVersion(PageApplicationVersionReq) returns (PageApplicationVersionResp);
+
+  // 热更新: the release script (admins) registers and manages; the app checks and reports.
+  rpc RegisterAppUpdate(RegisterAppUpdateReq) returns (RegisterAppUpdateResp);
+  rpc GetAppUpdate(GetAppUpdateReq) returns (GetAppUpdateResp);
+  rpc SearchAppUpdate(SearchAppUpdateReq) returns (SearchAppUpdateResp);
+  rpc SetAppUpdateStatus(SetAppUpdateStatusReq) returns (SetAppUpdateStatusResp);
+  rpc SetAppUpdateRollout(SetAppUpdateRolloutReq) returns (SetAppUpdateRolloutResp);
+  rpc PickAppUpdate(PickAppUpdateReq) returns (PickAppUpdateResp);
+  rpc ReportAppUpdateLaunch(ReportAppUpdateLaunchReq) returns (ReportAppUpdateLaunchResp);
 }

@@ -52,6 +52,22 @@ data:
     # Maximum number of retry attempts for a failed database connection
     maxRetry: 10
 
+  app-update.yml: |
+    # Over-the-air updates of the app (expo-updates) and builds of the desktop app.
+    # Off: every update check answers "no update", and the release routes refuse.
+    enable: false
+    # The bucket holding update assets and desktop builds: a bucket of its own, not OpenIM's.
+    storage:
+      endpoint: minio-service:10005
+      accessKeyID: root
+      secretAccessKey: # openIM123
+      bucket: app-updates
+      secure: false
+    # The app's code signing certificate (PEM file) and the keyid the app is built with.
+    codeSigning:
+      certificate: ''
+      keyID: main
+
   redis.yml: |
     # List of Redis server addresses
     address: [ redis-service:16379 ]

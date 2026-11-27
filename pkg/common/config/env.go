@@ -16,6 +16,7 @@ var (
 	ChatRPCAdminCfgFileName = "chat-rpc-admin.yml"
 	ChatRPCChatCfgFileName  = "chat-rpc-chat.yml"
 	ChatRPCBotCfgFileName   = "chat-rpc-bot.yml"
+	AppUpdateCfgFileName    = "app-update.yml"
 )
 
 var EnvPrefixMap map[string]string
@@ -32,6 +33,7 @@ func init() {
 		ChatAPIChatCfgFileName,
 		ChatRPCAdminCfgFileName,
 		ChatRPCChatCfgFileName,
+		AppUpdateCfgFileName,
 	}
 
 	for _, fileName := range fileNames {

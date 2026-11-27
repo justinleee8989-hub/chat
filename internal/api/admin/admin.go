@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/openimsdk/chat/internal/api/util"
+	"github.com/openimsdk/chat/pkg/appupdate"
 	"github.com/openimsdk/chat/pkg/common/apistruct"
 	"github.com/openimsdk/chat/pkg/common/config"
 	"github.com/openimsdk/chat/pkg/common/imapi"
@@ -44,6 +45,8 @@ type Api struct {
 	chatClient  chat.ChatClient
 	adminClient admin.AdminClient
 	imApiCaller imapi.CallerInterface
+	// appUpdates is the update bucket (app_update.go); nil when app updates are off.
+	appUpdates *appupdate.Blobs
 }
 
 func (o *Api) AdminLogin(c *gin.Context) {

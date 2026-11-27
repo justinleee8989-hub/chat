@@ -84,6 +84,12 @@ type AdminDatabaseInterface interface {
 	UpdateVersion(ctx context.Context, id primitive.ObjectID, update map[string]any) error
 	DeleteVersion(ctx context.Context, id []primitive.ObjectID) error
 	PageVersion(ctx context.Context, platforms []string, page pagination.Pagination) (int64, []*admindb.Application, error)
+	CreateAppUpdate(ctx context.Context, u *admindb.AppUpdate) error
+	TakeAppUpdate(ctx context.Context, id string) (*admindb.AppUpdate, error)
+	PublishedAppUpdates(ctx context.Context, channel, platform, runtimeVersion string, limit int64) ([]*admindb.AppUpdate, error)
+	SearchAppUpdate(ctx context.Context, filter admindb.AppUpdateFilter, page pagination.Pagination) (int64, []*admindb.AppUpdate, error)
+	UpdateAppUpdate(ctx context.Context, id string, update map[string]any) error
+	ReportAppUpdateLaunch(ctx context.Context, updateID, deviceID, status string) (bool, error)
 }
 
 func NewAdminDatabase(cli *mongoutil.Client, rdb redis.UniversalClient) (AdminDatabaseInterface, error) {
@@ -127,6 +133,10 @@ func NewAdminDatabase(cli *mongoutil.Client, rdb redis.UniversalClient) (AdminDa
 	if err != nil {
 		return nil, err
 	}
+	appUpdate, err := admin.NewAppUpdate(cli.GetDB())
+	if err != nil {
+		return nil, err
+	}
 	return &AdminDatabase{
 		tx:                 cli.GetTx(),
 		admin:              a,
@@ -139,6 +149,7 @@ func NewAdminDatabase(cli *mongoutil.Client, rdb redis.UniversalClient) (AdminDa
 		applet:             applet,
 		clientConfig:       clientConfig,
 		application:        application,
+		appUpdate:          appUpdate,
 		cache:              cache.NewTokenInterface(rdb),
 	}, nil
 }
@@ -155,6 +166,7 @@ type AdminDatabase struct {
 	applet             admindb.AppletInterface
 	clientConfig       admindb.ClientConfigInterface
 	application        admindb.ApplicationInterface
+	appUpdate          admindb.AppUpdateInterface
 	cache              cache.TokenInterface
 }
 
@@ -378,4 +390,28 @@ func (o *AdminDatabase) DeleteVersion(ctx context.Context, id []primitive.Object
 
 func (o *AdminDatabase) PageVersion(ctx context.Context, platforms []string, page pagination.Pagination) (int64, []*admindb.Application, error) {
 	return o.application.PageVersion(ctx, platforms, page)
+}
+
+func (o *AdminDatabase) CreateAppUpdate(ctx context.Context, u *admindb.AppUpdate) error {
+	return o.appUpdate.Create(ctx, u)
+}
+
+func (o *AdminDatabase) TakeAppUpdate(ctx context.Context, id string) (*admindb.AppUpdate, error) {
+	return o.appUpdate.Take(ctx, id)
+}
+
+func (o *AdminDatabase) PublishedAppUpdates(ctx context.Context, channel, platform, runtimeVersion string, limit int64) ([]*admindb.AppUpdate, error) {
+	return o.appUpdate.Published(ctx, channel, platform, runtimeVersion, limit)
+}
+
+func (o *AdminDatabase) SearchAppUpdate(ctx context.Context, filter admindb.AppUpdateFilter, page pagination.Pagination) (int64, []*admindb.AppUpdate, error) {
+	return o.appUpdate.Search(ctx, filter, page)
+}
+
+func (o *AdminDatabase) UpdateAppUpdate(ctx context.Context, id string, update map[string]any) error {
+	return o.appUpdate.Update(ctx, id, update)
+}
+
+func (o *AdminDatabase) ReportAppUpdateLaunch(ctx context.Context, updateID, deviceID, status string) (bool, error) {
+	return o.appUpdate.ReportLaunch(ctx, updateID, deviceID, status)
 }

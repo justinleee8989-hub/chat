@@ -30,6 +30,7 @@ func NewAdminApiCmd() *AdminApiCmd {
 		config.ChatRPCChatCfgFileName:  &ret.apiConfig.Chat,
 		config.RedisConfigFileName:     &ret.apiConfig.Redis,
 		config.ShareFileName:           &ret.apiConfig.Share,
+		config.AppUpdateCfgFileName:    &ret.apiConfig.AppUpdate,
 	}
 	ret.RootCmd = NewRootCmd(program.GetProcessName(), WithConfigMap(ret.configMap))
 	ret.ctx = context.WithValue(context.Background(), "version", config.Version)

@@ -26,6 +26,28 @@ type Share struct {
 	ProxyHeader string   `mapstructure:"proxyHeader"`
 }
 
+// AppUpdate is app-update.yml: over-the-air updates of the app (expo-updates) and the desktop
+// app's builds. Off, every update check answers "no update" and the admin routes refuse.
+type AppUpdate struct {
+	Enable bool `mapstructure:"enable"`
+	// Storage is the MinIO (or other S3) bucket holding update assets and desktop builds, a bucket
+	// of its own rather than OpenIM's.
+	Storage struct {
+		Endpoint        string `mapstructure:"endpoint"`
+		AccessKeyID     string `mapstructure:"accessKeyID"`
+		SecretAccessKey string `mapstructure:"secretAccessKey"`
+		Bucket          string `mapstructure:"bucket"`
+		Secure          bool   `mapstructure:"secure"`
+	} `mapstructure:"storage"`
+	// CodeSigning is the app's code signing certificate (a PEM file) and the keyid the app is built
+	// with. When set, a registration whose signature the app would reject is refused. The private
+	// key never comes here.
+	CodeSigning struct {
+		Certificate string `mapstructure:"certificate"`
+		KeyID       string `mapstructure:"keyID"`
+	} `mapstructure:"codeSigning"`
+}
+
 type RpcService struct {
 	Chat  string `mapstructure:"chat"`
 	Admin string `mapstructure:"admin"`
@@ -199,6 +221,7 @@ type AllConfig struct {
 	Mongo     Mongo
 	Redis     Redis
 	Share     Share
+	AppUpdate AppUpdate
 }
 
 func (a *AllConfig) Name2Config(name string) any {
@@ -221,6 +244,8 @@ func (a *AllConfig) Name2Config(name string) any {
 		return a.Redis
 	case ShareFileName:
 		return a.Share
+	case AppUpdateCfgFileName:
+		return a.AppUpdate
 	default:
 		return nil
 	}
@@ -237,5 +262,6 @@ func (a *AllConfig) GetConfigNames() []string {
 		ChatAPIChatCfgFileName,
 		ChatRPCAdminCfgFileName,
 		ChatRPCChatCfgFileName,
+		AppUpdateCfgFileName,
 	}
 }

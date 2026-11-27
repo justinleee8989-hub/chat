@@ -70,6 +70,9 @@ func Start(ctx context.Context, index int, config *Config) error {
 		ChatAdminUserID: config.Share.ChatAdmin[0],
 	}
 	adminApi := New(chatClient, adminClient, im, &base)
+	if err := adminApi.initAppUpdates(ctx, &config.AppUpdate); err != nil {
+		return err
+	}
 	mwApi := chatmw.New(adminClient)
 	gin.SetMode(gin.ReleaseMode)
 	engine := gin.New()
@@ -197,6 +200,16 @@ func SetAdminRoute(router gin.IRouter, admin *Api, mw *chatmw.MW, cfg *Config, c
 	applicationGroup.POST("/delete_version", mw.CheckAdmin, admin.DeleteApplicationVersion)
 	applicationGroup.POST("/latest_version", admin.LatestApplicationVersion)
 	applicationGroup.POST("/page_versions", admin.PageApplicationVersion)
+
+	// 热更新 and desktop updates, for the release script (app_update.go).
+	appUpdateGroup := router.Group("/app_update", mw.CheckAdmin)
+	appUpdateGroup.POST("/asset/upload", admin.UploadAppUpdateAsset)
+	appUpdateGroup.POST("/register", admin.RegisterAppUpdate)
+	appUpdateGroup.POST("/get", admin.GetAppUpdate)
+	appUpdateGroup.POST("/list", admin.SearchAppUpdate)
+	appUpdateGroup.POST("/status", admin.SetAppUpdateStatus)
+	appUpdateGroup.POST("/rollout", admin.SetAppUpdateRollout)
+	appUpdateGroup.POST("/desktop/upload", admin.UploadDesktopUpdateFile)
 
 	var etcdClient *clientv3.Client
 	if cfg.Discovery.Enable == kdisc.ETCDCONST {

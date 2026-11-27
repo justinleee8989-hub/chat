@@ -1,0 +1,16 @@
+# Over-the-air updates of the app (expo-updates) and builds of the desktop app.
+# Off: every update check answers "no update", and the release routes refuse.
+enable: false
+# The bucket holding update assets and desktop builds: a bucket of its own, not OpenIM's.
+storage:
+  endpoint: 127.0.0.1:10005
+  accessKeyID: root
+  secretAccessKey: openIM123
+  bucket: app-updates
+  # HTTPS to the storage
+  secure: false
+# The app's code signing certificate (PEM file) and the keyid the app is built with. When set,
+# a registration whose signature the app would reject is refused. Never the private key.
+codeSigning:
+  certificate: ""
+  keyID: main
