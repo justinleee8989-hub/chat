@@ -116,8 +116,22 @@ type Etcd struct {
 	Password      string   `mapstructure:"password"`
 }
 
+// E2EEAudit holds the audit key pairs that open audit copies of group keys. Temporary: the
+// private keys belong in a KMS; only internal/rpc/chat/e2ee_audit.go reads them.
+type E2EEAudit struct {
+	CurrentVersion int64          `mapstructure:"currentVersion"`
+	Keys           []E2EEAuditKey `mapstructure:"keys"`
+}
+
+type E2EEAuditKey struct {
+	Version int64 `mapstructure:"version"`
+	// Base64 of the 32-byte X25519 private key.
+	PrivateKey string `mapstructure:"privateKey"`
+}
+
 type Chat struct {
-	RPC struct {
+	E2EEAudit E2EEAudit `mapstructure:"e2eeAudit"`
+	RPC       struct {
 		RegisterIP string `mapstructure:"registerIP"`
 		ListenIP   string `mapstructure:"listenIP"`
 		Ports      []int  `mapstructure:"ports"`

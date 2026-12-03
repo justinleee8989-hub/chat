@@ -3986,7 +3986,7 @@ func (x *CreateTokenResp) Reset() {
 }
 
 func (x *CreateTokenResp) String() string {
-	return protoimpl.X.MessageStringOf(x)
+	return x.tokenLogString()
 }
 
 func (*CreateTokenResp) ProtoMessage() {}
@@ -4030,7 +4030,7 @@ func (x *ParseTokenReq) Reset() {
 }
 
 func (x *ParseTokenReq) String() string {
-	return protoimpl.X.MessageStringOf(x)
+	return x.tokenLogString()
 }
 
 func (*ParseTokenReq) ProtoMessage() {}
@@ -5082,7 +5082,7 @@ func (x *GetUserTokenResp) Reset() {
 }
 
 func (x *GetUserTokenResp) String() string {
-	return protoimpl.X.MessageStringOf(x)
+	return x.tokenLogString()
 }
 
 func (*GetUserTokenResp) ProtoMessage() {}

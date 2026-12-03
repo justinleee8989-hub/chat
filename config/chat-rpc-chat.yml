@@ -35,3 +35,11 @@ liveKit:
   secret: "23ztfSqsfQ8hKkHzHTl3Z4bvaxro0snjk5jwbp5p6Q3"
 
 allowRegister: true
+
+# Audit keys for encrypted chats. Clients seal every group key once to the current audit public
+# key; an approved audit request opens those copies on the server. Each private key is the base64
+# of 32 random bytes (openssl rand -base64 32). Keep this file private; move the keys to a KMS later.
+# Without a current key, encrypted chats cannot create group keys.
+e2eeAudit:
+  currentVersion: 0
+  keys: []

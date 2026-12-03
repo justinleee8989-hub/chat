@@ -42,4 +42,14 @@ var (
 	ErrCallEnded        = errs.NewCodeError(20204, "CallEnded")        // the call changed state or ended meanwhile
 	ErrMessageConflict  = errs.NewCodeError(20205, "MessageConflict")  // the message was changed since the client read it
 	ErrReadReceiptLimit = errs.NewCodeError(20206, "ReadReceiptLimit") // the group is too large for per-member read details
+
+	// End-to-end encryption.
+	// 20207-20214 are taken by main's account and group codes; the device and key codes moved past them.
+	ErrDeviceRevoked    = errs.NewCodeError(20218, "DeviceRevoked")    // this encryption device was revoked or expired
+	ErrDeviceLimit      = errs.NewCodeError(20219, "DeviceLimit")      // the account already has the maximum number of active devices
+	ErrKeyVersionStale  = errs.NewCodeError(20220, "KeyVersionStale")  // the account keys rotated; sync this device's keys first
+	ErrGroupDismissed   = errs.NewCodeError(20221, "GroupDismissed")   // the group was dismissed
+	ErrGroupKeyConflict = errs.NewCodeError(20215, "GroupKeyConflict") // another device already made this group-key version; use it
+	ErrGroupKeyMembers  = errs.NewCodeError(20216, "GroupKeyMembers")  // the copies do not match the members now; refresh and retry
+	ErrGroupTooLarge    = errs.NewCodeError(20217, "GroupTooLarge")    // the group has more members than encrypted chats support
 )

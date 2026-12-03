@@ -20,14 +20,16 @@ import (
 )
 
 type VerifyCode struct {
-	ID         string    `bson:"_id"`
-	Account    string    `bson:"account"`
-	Platform   string    `bson:"platform"`
-	Code       string    `bson:"code"`
-	Duration   uint      `bson:"duration"`
-	Count      int       `bson:"count"`
-	Used       bool      `bson:"used"`
-	CreateTime time.Time `bson:"create_time"`
+	ConsumedOperation string    `bson:"consumed_operation"`
+	ID                string    `bson:"_id"`
+	Account           string    `bson:"account"`
+	Platform          string    `bson:"platform"`
+	Code              string    `bson:"code"`
+	Duration          uint      `bson:"duration"`
+	Count             int       `bson:"count"`
+	Used              bool      `bson:"used"`
+	UsedFor           int       `bson:"used_for"`
+	CreateTime        time.Time `bson:"create_time"`
 }
 
 func (VerifyCode) TableName() string {
@@ -35,6 +37,7 @@ func (VerifyCode) TableName() string {
 }
 
 type VerifyCodeInterface interface {
+	ConsumeForOperation(ctx context.Context, id, account, code, operation string, limit int, now time.Time) (bool, error)
 	Add(ctx context.Context, ms []*VerifyCode) error
 	RangeNum(ctx context.Context, account string, start time.Time, end time.Time) (int64, error)
 	TakeLast(ctx context.Context, account string) (*VerifyCode, error)

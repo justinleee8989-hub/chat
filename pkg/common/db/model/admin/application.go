@@ -39,7 +39,7 @@ type ApplicationMgo struct {
 }
 
 func (a *ApplicationMgo) sort() any {
-	return bson.D{{"latest", -1}, {"_id", -1}}
+	return bson.D{{Key: "latest", Value: -1}, {Key: "_id", Value: -1}}
 }
 
 func (a *ApplicationMgo) LatestVersion(ctx context.Context, platform string) (*admin.Application, error) {

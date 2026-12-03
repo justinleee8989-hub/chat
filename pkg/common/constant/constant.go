@@ -13,6 +13,8 @@ const (
 	VerificationCodeForRegister      = 1 // Register
 	VerificationCodeForResetPassword = 2 // Reset password
 	VerificationCodeForLogin         = 3 // Login
+	// Replaces lost encryption keys (XIM E2EE account reset); only that operation accepts it.
+	VerificationCodeForEncryptionReset = 4
 )
 
 const LogFileName = "chat.log"

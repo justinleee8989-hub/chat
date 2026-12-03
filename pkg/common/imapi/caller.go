@@ -107,7 +107,10 @@ func (c *Caller) GetAdminTokenServer(ctx context.Context, userID string) (string
 	if err != nil {
 		return "", err
 	}
-	log.ZDebug(ctx, "get im admin token from server", "userID", userID, "token", resp.Token)
+	if resp == nil || resp.Token == "" {
+		return "", errs.ErrInternalServer.WrapMsg("missing OpenIM token response")
+	}
+	log.ZDebug(ctx, "get im admin token from server", "userID", userID)
 	return resp.Token, nil
 }
 
@@ -118,6 +121,9 @@ func (c *Caller) GetUserToken(ctx context.Context, userID string, platformID int
 	})
 	if err != nil {
 		return "", err
+	}
+	if resp == nil || resp.Token == "" {
+		return "", errs.ErrInternalServer.WrapMsg("missing OpenIM token response")
 	}
 	return resp.Token, nil
 }
@@ -187,6 +193,9 @@ func (c *Caller) FindGroupInfo(ctx context.Context, groupIDs []string) ([]*sdkws
 	if err != nil {
 		return nil, err
 	}
+	if resp == nil {
+		return nil, errs.ErrInternalServer.WrapMsg("missing OpenIM response data")
+	}
 	return resp.GroupInfos, nil
 }
 
@@ -205,6 +214,9 @@ func (c *Caller) FriendUserIDs(ctx context.Context, userID string) ([]string, er
 	resp, err := friendUserIDs.Call(ctx, c.imApi, &relation.GetFriendIDsReq{UserID: userID})
 	if err != nil {
 		return nil, err
+	}
+	if resp == nil {
+		return nil, errs.ErrInternalServer.WrapMsg("missing OpenIM response data")
 	}
 	return resp.FriendIDs, nil
 }

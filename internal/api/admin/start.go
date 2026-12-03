@@ -131,6 +131,13 @@ func SetAdminRoute(router gin.IRouter, admin *Api, mw *chatmw.MW, cfg *Config, c
 	adminRouterGroup.POST("/search", mw.CheckAdmin, admin.SearchAdminAccount)           // Get admin list
 	//account.POST("/add_notification_account")
 
+	// Audit of encrypted chats: one admin requests, another approves, then the group keys of the
+	// approved period are released. Every step is recorded on the request.
+	auditGroup := router.Group("/e2ee/audit", mw.CheckAdmin)
+	auditGroup.POST("/create", admin.E2EEAuditCreate)
+	auditGroup.POST("/review", admin.E2EEAuditReview)
+	auditGroup.POST("/decrypt", admin.E2EEAuditDecrypt)
+
 	importGroup := router.Group("/user/import")
 	importGroup.POST("/json", mw.CheckAdmin, admin.ImportUserByJson)
 	importGroup.POST("/xlsx", mw.CheckAdmin, admin.ImportUserByXlsx)

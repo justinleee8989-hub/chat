@@ -22,6 +22,7 @@ import (
 	"github.com/openimsdk/chat/pkg/common/startrpc"
 	"github.com/openimsdk/tools/system/program"
 	"github.com/spf13/cobra"
+	"google.golang.org/grpc"
 )
 
 type ChatRpcCmd struct {
@@ -64,5 +65,6 @@ func (a *ChatRpcCmd) runE() error {
 			config.ShareFileName,
 			config.LogConfigFileName,
 		}, nil,
-		chat.Start)
+		chat.Start, grpc.MaxRecvMsgSize(4<<20),
+		grpc.ChainUnaryInterceptor(chat.E2EERecoveryInterceptor))
 }
