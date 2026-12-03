@@ -76,6 +76,11 @@ func (im e2eeOpenIM) members(ctx context.Context, actor, conversationID string) 
 		return map[string]bool{actor: true, conv.UserID: true}, nil
 	}
 
+	// 收藏夹 is the chat with oneself: no friend row names it, and its first key
+	// also precedes its first message.
+	if conversationID == singleE2EEConversationID(actor, actor) {
+		return map[string]bool{actor: true}, nil
+	}
 	// The first group key precedes the first OpenIM message. Use OpenIM's
 	// friend directory to identify the peer before a conversation row exists.
 	friends, err := im.api.FriendUserIDs(ctx, actor)
