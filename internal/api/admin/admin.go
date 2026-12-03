@@ -594,3 +594,15 @@ func (o *Api) UpdateApplicationVersion(c *gin.Context) {
 func (o *Api) DeleteApplicationVersion(c *gin.Context) {
 	a2r.Call(c, admin.AdminClient.DeleteApplicationVersion, o.adminClient)
 }
+
+func (o *Api) E2EEAuditCreate(c *gin.Context) {
+	a2r.Call(c, chat.ChatClient.E2EEAuditCreate, o.chatClient)
+}
+
+func (o *Api) E2EEAuditReview(c *gin.Context) {
+	a2r.Call(c, chat.ChatClient.E2EEAuditReview, o.chatClient)
+}
+
+func (o *Api) E2EEAuditDecrypt(c *gin.Context) {
+	a2r.Call(c, chat.ChatClient.E2EEAuditDecrypt, o.chatClient)
+}

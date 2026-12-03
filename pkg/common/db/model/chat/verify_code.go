@@ -32,14 +32,16 @@ import (
 )
 
 type mongoVerifyCode struct {
-	ID         primitive.ObjectID `bson:"_id"`
-	Account    string             `bson:"account"`
-	Platform   string             `bson:"platform"`
-	Code       string             `bson:"code"`
-	Duration   uint               `bson:"duration"`
-	Count      int                `bson:"count"`
-	Used       bool               `bson:"used"`
-	CreateTime time.Time          `bson:"create_time"`
+	ConsumedOperation string             `bson:"consumed_operation"`
+	ID                primitive.ObjectID `bson:"_id"`
+	Account           string             `bson:"account"`
+	Platform          string             `bson:"platform"`
+	Code              string             `bson:"code"`
+	Duration          uint               `bson:"duration"`
+	Count             int                `bson:"count"`
+	Used              bool               `bson:"used"`
+	UsedFor           int                `bson:"used_for"`
+	CreateTime        time.Time          `bson:"create_time"`
 }
 
 func NewVerifyCode(db *mongo.Database) (chat.VerifyCodeInterface, error) {
@@ -94,6 +96,7 @@ func (o *VerifyCode) Add(ctx context.Context, ms []*chat.VerifyCode) error {
 			Duration:   m.Duration,
 			Count:      m.Count,
 			Used:       m.Used,
+			UsedFor:    m.UsedFor,
 			CreateTime: m.CreateTime,
 		})
 	}
@@ -121,14 +124,16 @@ func (o *VerifyCode) TakeLast(ctx context.Context, account string) (*chat.Verify
 		return nil, err
 	}
 	return &chat.VerifyCode{
-		ID:         last.ID.Hex(),
-		Account:    last.Account,
-		Platform:   last.Platform,
-		Code:       last.Code,
-		Duration:   last.Duration,
-		Count:      last.Count,
-		Used:       last.Used,
-		CreateTime: last.CreateTime,
+		ConsumedOperation: last.ConsumedOperation,
+		ID:                last.ID.Hex(),
+		Account:           last.Account,
+		Platform:          last.Platform,
+		Code:              last.Code,
+		Duration:          last.Duration,
+		Count:             last.Count,
+		Used:              last.Used,
+		UsedFor:           last.UsedFor,
+		CreateTime:        last.CreateTime,
 	}, nil
 }
 

@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	cryptorand "crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -73,7 +74,7 @@ func (o *chatSvr) SendVerifyCode(ctx context.Context, req *chat.SendVerifyCodeRe
 				return nil, err
 			}
 		}
-	case constant.VerificationCodeForLogin, constant.VerificationCodeForResetPassword, constant.VerificationCodeForDeleteAccount, constant.VerificationCodeForTwoStep:
+	case constant.VerificationCodeForLogin, constant.VerificationCodeForResetPassword, constant.VerificationCodeForDeleteAccount, constant.VerificationCodeForTwoStep, constant.VerificationCodeForEncryptionReset:
 		if req.Email == "" {
 			_, err := o.Database.TakeAttributeByPhone(ctx, req.AreaCode, req.PhoneNumber)
 			if dbutil.IsDBNotFound(err) {
@@ -158,6 +159,7 @@ func (o *chatSvr) SendVerifyCode(ctx context.Context, req *chat.SendVerifyCodeRe
 		Duration:   uint(o.Code.ValidTime / time.Second),
 		Count:      0,
 		Used:       false,
+		UsedFor:    int(req.UsedFor),
 		CreateTime: now,
 	}
 	reserved, err := reserveAndSendVerifyCode(ctx, o.Database, vc, o.Code.UintTime, o.Code.MaxCount, reservationID, sendCode)
@@ -207,42 +209,58 @@ func (o *chatSvr) verifyCode(ctx context.Context, account string, verifyCode str
 		}
 		return "", err
 	}
-	if last.CreateTime.Unix()+int64(last.Duration) < time.Now().Unix() {
-		return last.ID, eerrs.ErrVerifyCodeExpired.Wrap()
+	n := o.Code.ValidCount
+	if err := o.checkVerifyCodeAttempt(ctx, last, verifyCode, n, ""); err != nil {
+		return last.ID, err
 	}
-	if last.Used {
-		return last.ID, eerrs.ErrVerifyCodeUsed.Wrap()
-	}
-	if n := o.Code.ValidCount; n > 0 {
-		if last.Count >= n {
+	if n > 0 {
+		nonceBytes := make([]byte, 16)
+		if _, err := io.ReadFull(cryptorand.Reader, nonceBytes); err != nil {
+			return last.ID, errs.Wrap(err)
+		}
+		ok, err := o.Database.TryAcceptVerifyCode(ctx, last.ID, verifyCode, n, hex.EncodeToString(nonceBytes))
+		if err != nil {
+			return last.ID, err
+		}
+		if !ok {
 			return last.ID, eerrs.ErrVerifyCodeMaxCount.Wrap()
 		}
-		if last.Code != verifyCode {
-			ok, err := o.Database.TryIncrementVerifyCodeAttempt(ctx, last.ID, n)
-			if err != nil {
-				return last.ID, err
-			}
-			if !ok {
-				return last.ID, eerrs.ErrVerifyCodeMaxCount.Wrap()
-			}
-		} else {
-			nonceBytes := make([]byte, 16)
-			if _, err := io.ReadFull(cryptorand.Reader, nonceBytes); err != nil {
-				return last.ID, errs.Wrap(err)
-			}
-			ok, err := o.Database.TryAcceptVerifyCode(ctx, last.ID, verifyCode, n, hex.EncodeToString(nonceBytes))
-			if err != nil {
-				return last.ID, err
-			}
-			if !ok {
-				return last.ID, eerrs.ErrVerifyCodeMaxCount.Wrap()
-			}
-		}
-	}
-	if last.Code != verifyCode {
-		return last.ID, eerrs.ErrVerifyCodeNotMatch.Wrap()
 	}
 	return last.ID, nil
+}
+
+// checkVerifyCodeAttempt applies the rules every code check shares: expiry, one use, and at most n
+// attempts (n < 1 counts none). A wrong code uses up one attempt. A code already consumed for
+// `operation` (non-empty) passes again, so that one operation can be retried.
+func (o *chatSvr) checkVerifyCodeAttempt(ctx context.Context, last *chatdb.VerifyCode, code string, n int, operation string) error {
+	if operation != "" && last.Used && last.ConsumedOperation == operation {
+		if subtle.ConstantTimeCompare([]byte(last.Code), []byte(code)) != 1 {
+			return eerrs.ErrVerifyCodeNotMatch.Wrap()
+		}
+		return nil
+	}
+	if last.CreateTime.Unix()+int64(last.Duration) < time.Now().Unix() {
+		return eerrs.ErrVerifyCodeExpired.Wrap()
+	}
+	if last.Used {
+		return eerrs.ErrVerifyCodeUsed.Wrap()
+	}
+	if n > 0 && last.Count >= n {
+		return eerrs.ErrVerifyCodeMaxCount.Wrap()
+	}
+	if subtle.ConstantTimeCompare([]byte(last.Code), []byte(code)) == 1 {
+		return nil
+	}
+	if n > 0 {
+		ok, err := o.Database.TryIncrementVerifyCodeAttempt(ctx, last.ID, n)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return eerrs.ErrVerifyCodeMaxCount.Wrap()
+		}
+	}
+	return eerrs.ErrVerifyCodeNotMatch.Wrap()
 }
 
 func (o *chatSvr) VerifyCode(ctx context.Context, req *chat.VerifyCodeReq) (*chat.VerifyCodeResp, error) {

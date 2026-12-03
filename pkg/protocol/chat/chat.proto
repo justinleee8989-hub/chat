@@ -311,8 +311,246 @@ message GetAllowRegisterResp {
   bool allowRegister = 1;
 }
 
+message E2EEReportSubmitReq {
+ string deviceID = 1;
+ string conversationID = 2;
+ // The group-key version the message was sealed with.
+ int64 keyVersion = 3;
+ string messageID = 4;
+ string senderUserID = 5;
+ string senderDeviceID = 6;
+ // The message as OpenIM carries it (customElem.data): checked against the sender
+ // device's signature, then opened with the audit key.
+ bytes envelope = 7;
+ reserved 8;
+ string reason = 9;
+}
+message E2EEReportSubmitResp { string reportID = 1; }
+
+message E2EEDeviceFindReq {
+  repeated string userIDs = 1;
+}
+
+message E2EEPublicDevice {
+  string deviceID = 1;
+  bytes dskPub = 2;
+  bytes encPub = 3;
+  bytes cert = 4;
+  string platform = 5;
+  int32 status = 6;
+  // Milliseconds; part of the signed certificate, so clients can verify it.
+  int64 issuedAt = 7;
+}
+
+message E2EEPublicRevocation {
+  string deviceID = 1;
+  bytes sig = 2;
+  int64 createdAt = 3;
+}
+
+// A signing key the account used before a reset. Devices it certified count only for messages sent
+// before `until` (Unix milliseconds), when the reset replaced it.
+message E2EEPreviousSSK {
+  bytes sskPub = 1;
+  int64 until = 2;
+}
+
+message E2EEPublicDirectoryEntry {
+  string userID = 1;
+  bytes amkPub = 2;
+  int64 amkVersion = 3;
+  bytes sskPub = 4;
+  bytes sskSig = 5;
+  repeated E2EEPublicDevice devices = 6;
+  repeated E2EEPublicRevocation revocations = 7;
+  repeated E2EEPreviousSSK previousSsks = 8;
+}
+
+message E2EEDeviceFindResp {
+  repeated E2EEPublicDirectoryEntry users = 1;
+}
+
+message E2EEDeviceRegisterReq {
+  string deviceID = 1;
+  bytes dskPub = 2;
+  bytes encPub = 3;
+  bytes cert = 4;
+  string platform = 5;
+  int64 issuedAt = 6;
+}
+
+message E2EEDeviceRegisterResp {}
+
+message E2EEDeviceRevokeReq {
+  string deviceID = 1;
+  string targetDeviceID = 2;
+  bytes sig = 3;
+  int64 createdAt = 4;
+}
+
+message E2EEDeviceRevokeResp {}
+
+message E2EEDevicePairReq {
+  string deviceID = 1;
+  string recipientDeviceID = 2;
+  string requestID = 3;
+  bytes envelope = 4;
+  int64 keyVersion = 5;
+}
+message E2EEDevicePairResp {}
+
+// A short-lived pairing handshake message between a new device and a trusted
+// one. The server relays it without storing anything; both devices check the
+// handshake themselves.
+message E2EEDevicePairSignalReq {
+  string deviceID = 1;
+  string toDeviceID = 2;
+  string sessionID = 3;
+  string kind = 4;
+  bytes payload = 5;
+}
+message E2EEDevicePairSignalResp {}
+
+// Group-key encryption (docs/openim/XIM_E2EE_GROUP_KEY_DESIGN_2026-12-02.md in react-native-chat).
+message E2EEAEK {
+  int64 version = 1;
+  bytes public = 2;
+  bytes signature = 3;
+}
+message E2EEKeyAccountSetReq {
+  string deviceID = 1;
+  bytes sskPublic = 2;
+  E2EEAEK aek = 3;
+  bytes sealed = 4;
+}
+message E2EEKeyAccountSetResp {}
+// Replace an account whose recovery code and devices are all lost: new signing key, a new AEK one
+// version after the replaced one, and the sealed secrets of the new recovery code. Proven with a
+// verification code sent to the account's email or phone.
+message E2EEAccountResetReq {
+  string deviceID = 1;
+  bytes sskPublic = 2;
+  E2EEAEK aek = 3;
+  bytes sealed = 4;
+  string email = 5;
+  string areaCode = 6;
+  string phoneNumber = 7;
+  string verifyCode = 8;
+}
+message E2EEAccountResetResp {}
+message E2EEKeyAccountGetReq {}
+message E2EEKeyAccountGetResp {
+  bool exists = 1;
+  bytes sskPublic = 2;
+  repeated E2EEAEK aeks = 3;
+  bytes sealed = 4;
+}
+message E2EEAccountPublic {
+  string userID = 1;
+  bytes sskPublic = 2;
+  E2EEAEK aek = 3;
+  int64 oldestVersion = 4;
+}
+message E2EEKeyAccountPublicReq {
+  repeated string userIDs = 1;
+}
+message E2EEKeyAccountPublicResp {
+  repeated E2EEAccountPublic accounts = 1;
+}
+message E2EEGroupKeyCopy {
+  string conversationID = 1;
+  string userID = 2;
+  int64 version = 3;
+  int64 aekVersion = 4;
+  bytes wrap = 5;
+}
+message E2EEKeyGroupPutReq {
+  string deviceID = 1;
+  string conversationID = 2;
+  int64 version = 3;
+  string reason = 4;
+  int64 auditKeyVersion = 5;
+  bytes auditWrap = 6;
+  repeated E2EEGroupKeyCopy copies = 7;
+}
+message E2EEKeyGroupPutResp {}
+message E2EEKeyGroupAddReq {
+  string deviceID = 1;
+  string conversationID = 2;
+  repeated E2EEGroupKeyCopy copies = 3;
+}
+message E2EEKeyGroupAddResp {}
+message E2EEKeyGroupListReq {
+  string deviceID = 1;
+  string conversationID = 2;
+  string after = 3;
+  int32 limit = 4;
+}
+message E2EEKeyGroupListResp {
+  repeated E2EEGroupKeyCopy copies = 1;
+  string next = 2;
+}
+message E2EEKeyGroupStateReq {
+  string deviceID = 1;
+  string conversationID = 2;
+}
+message E2EEKeyGroupStateResp {
+  int64 version = 1;
+  bool rekey = 2;
+  repeated E2EEAccountPublic members = 3;
+  repeated string missing = 4;
+  repeated string withoutKey = 5;
+  int64 auditKeyVersion = 6;
+  bytes auditPublic = 7;
+}
+message E2EEAuditCreateReq {
+  string conversationID = 1;
+  int64 from = 2;
+  int64 to = 3;
+  string reason = 4;
+}
+message E2EEAuditCreateResp {
+  string requestID = 1;
+}
+message E2EEAuditReviewReq {
+  string requestID = 1;
+  bool approve = 2;
+}
+message E2EEAuditReviewResp {}
+message E2EEAuditKey {
+  int64 version = 1;
+  bytes groupKey = 2;
+  int64 createdAt = 3;
+}
+message E2EEAuditDecryptReq {
+  string requestID = 1;
+}
+message E2EEAuditDecryptResp {
+  string conversationID = 1;
+  int64 from = 2;
+  int64 to = 3;
+  repeated E2EEAuditKey keys = 4;
+}
 
 service chat {
+  rpc E2EEDevicePair(E2EEDevicePairReq) returns (E2EEDevicePairResp);
+  rpc E2EEDevicePairSignal(E2EEDevicePairSignalReq) returns (E2EEDevicePairSignalResp);
+  rpc E2EEKeyAccountSet(E2EEKeyAccountSetReq) returns (E2EEKeyAccountSetResp);
+  rpc E2EEAccountReset(E2EEAccountResetReq) returns (E2EEAccountResetResp);
+  rpc E2EEKeyAccountGet(E2EEKeyAccountGetReq) returns (E2EEKeyAccountGetResp);
+  rpc E2EEKeyAccountPublic(E2EEKeyAccountPublicReq) returns (E2EEKeyAccountPublicResp);
+  rpc E2EEKeyGroupPut(E2EEKeyGroupPutReq) returns (E2EEKeyGroupPutResp);
+  rpc E2EEKeyGroupAdd(E2EEKeyGroupAddReq) returns (E2EEKeyGroupAddResp);
+  rpc E2EEKeyGroupList(E2EEKeyGroupListReq) returns (E2EEKeyGroupListResp);
+  rpc E2EEKeyGroupState(E2EEKeyGroupStateReq) returns (E2EEKeyGroupStateResp);
+  rpc E2EEAuditCreate(E2EEAuditCreateReq) returns (E2EEAuditCreateResp);
+  rpc E2EEAuditReview(E2EEAuditReviewReq) returns (E2EEAuditReviewResp);
+  rpc E2EEAuditDecrypt(E2EEAuditDecryptReq) returns (E2EEAuditDecryptResp);
+  rpc E2EEDeviceRegister(E2EEDeviceRegisterReq) returns (E2EEDeviceRegisterResp);
+  rpc E2EEDeviceRevoke(E2EEDeviceRevokeReq) returns (E2EEDeviceRevokeResp);
+  rpc E2EEReportSubmit(E2EEReportSubmitReq) returns (E2EEReportSubmitResp);
+  rpc E2EEDeviceFind(E2EEDeviceFindReq) returns (E2EEDeviceFindResp);
+
   // Edit personal information - called by the user or an administrator
   rpc UpdateUserInfo(UpdateUserInfoReq) returns (UpdateUserInfoResp);
   rpc AddUserAccount(AddUserAccountReq) returns (AddUserAccountResp);

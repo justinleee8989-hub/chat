@@ -5,19 +5,26 @@ import (
 	"time"
 
 	"github.com/openimsdk/chat/pkg/common/constant"
+	"github.com/openimsdk/chat/pkg/common/imapi"
 	"github.com/openimsdk/chat/pkg/common/mctx"
 	"github.com/openimsdk/chat/pkg/common/rtc"
 	"github.com/openimsdk/chat/pkg/protocol/admin"
 	"github.com/openimsdk/chat/pkg/protocol/chat"
 	"github.com/openimsdk/tools/db/mongoutil"
+	"github.com/openimsdk/tools/db/redisutil"
 	"github.com/openimsdk/tools/discovery"
 	"github.com/openimsdk/tools/errs"
 	"github.com/openimsdk/tools/mw"
+	"github.com/redis/go-redis/v9"
+	"golang.org/x/sync/singleflight"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
 	"github.com/openimsdk/chat/pkg/common/config"
+	"github.com/openimsdk/chat/pkg/common/db/cache"
 	"github.com/openimsdk/chat/pkg/common/db/database"
+	chatmodel "github.com/openimsdk/chat/pkg/common/db/model/chat"
+	chatdb "github.com/openimsdk/chat/pkg/common/db/table/chat"
 	"github.com/openimsdk/chat/pkg/email"
 	chatClient "github.com/openimsdk/chat/pkg/rpclient/chat"
 	"github.com/openimsdk/chat/pkg/sms"
@@ -62,6 +69,24 @@ func Start(ctx context.Context, config *Config, client discovery.SvcDiscoveryReg
 	if err != nil {
 		return err
 	}
+	srv.e2ee, err = database.NewE2EEDatabase(ctx, mgocli)
+	if err != nil {
+		return err
+	}
+	srv.groupKeys, err = chatmodel.NewE2EEGroupKeys(ctx, mgocli.GetDB())
+	if err != nil {
+		return err
+	}
+	srv.audit, err = newE2EEAuditKeyring(config.RpcConfig.E2EEAudit)
+	if err != nil {
+		return err
+	}
+	redisConfig := config.RedisConfig.Build()
+	srv.e2eeCache = cache.ConnectE2EECache(ctx, func(ctx context.Context) (redis.UniversalClient, error) {
+		return redisutil.NewRedisClient(ctx, redisConfig)
+	}, 5*time.Second)
+	openIM := config.Share.OpenIM
+	srv.e2eeIM = e2eeOpenIM{api: imapi.New(openIM.ApiURL, openIM.Secret, openIM.AdminUserID), url: openIM.ApiURL, admin: openIM.AdminUserID}
 	conn, err := client.GetConn(ctx, config.Discovery.RpcService.Admin, grpc.WithTransportCredentials(insecure.NewCredentials()), mw.GrpcClient())
 	if err != nil {
 		return err
@@ -83,15 +108,21 @@ func Start(ctx context.Context, config *Config, client discovery.SvcDiscoveryReg
 
 type chatSvr struct {
 	chat.UnimplementedChatServer
-	conf            config.VerifyCode
-	Database        database.ChatDatabaseInterface
-	Admin           *chatClient.AdminClient
-	SMS             sms.SMS
-	Mail            email.Mail
-	Code            verifyCode
-	Livekit         *rtc.LiveKit
-	ChatAdminUserID string
-	AllowRegister   bool
+	conf               config.VerifyCode
+	Database           database.ChatDatabaseInterface
+	e2ee               database.E2EEDatabaseInterface
+	groupKeys          chatdb.E2EEGroupKeyStore
+	audit              *e2eeAuditKeyring
+	e2eeIM             e2eeOpenIM
+	e2eeCache          cache.E2EECache
+	e2eeDirectoryLoads singleflight.Group
+	Admin              *chatClient.AdminClient
+	SMS                sms.SMS
+	Mail               email.Mail
+	Code               verifyCode
+	Livekit            *rtc.LiveKit
+	ChatAdminUserID    string
+	AllowRegister      bool
 }
 
 func (o *chatSvr) WithAdminUser(ctx context.Context) context.Context {

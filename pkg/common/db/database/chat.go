@@ -49,6 +49,7 @@ type ChatDatabaseInterface interface {
 	UpdateVerifyCodeIncrCount(ctx context.Context, id string) error
 	TryIncrementVerifyCodeAttempt(ctx context.Context, id string, limit int) (bool, error)
 	TryAcceptVerifyCode(ctx context.Context, id string, code string, limit int, nonce string) (bool, error)
+	ConsumeVerifyCodeForOperation(ctx context.Context, id, account, code, operation string, limit int, now time.Time) (bool, error)
 	ReserveVerifyCodeSend(ctx context.Context, account string, now time.Time, window time.Duration, max int, reservationID string) (bool, error)
 	ReleaseVerifyCodeSend(ctx context.Context, account string, reservationID string) error
 	DelVerifyCode(ctx context.Context, id string) error
@@ -348,4 +349,8 @@ func (o *ChatDatabase) DelUserAccount(ctx context.Context, userIDs []string) err
 		// The email and phone number are free to register again.
 		return o.credential.Delete(ctx, userIDs)
 	})
+}
+
+func (o *ChatDatabase) ConsumeVerifyCodeForOperation(ctx context.Context, id, account, code, operation string, limit int, now time.Time) (bool, error) {
+	return o.verifyCode.ConsumeForOperation(ctx, id, account, code, operation, limit, now)
 }

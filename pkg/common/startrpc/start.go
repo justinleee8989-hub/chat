@@ -62,8 +62,7 @@ func Start[T any](ctx context.Context, discovery *config.Discovery, listenIP,
 		return err
 	}
 
-	options = append(options, mw.GrpcServer())
-	srv := grpc.NewServer(options...)
+	srv := newRPCServer(options...)
 	once := sync.Once{}
 	defer func() {
 		once.Do(srv.GracefulStop)
@@ -126,4 +125,9 @@ func gracefulStopWithCtx(ctx context.Context, f func()) error {
 	case <-done:
 		return nil
 	}
+}
+
+func newRPCServer(options ...grpc.ServerOption) *grpc.Server {
+	// Service chain interceptors run inside the shared logging/error boundary.
+	return grpc.NewServer(append([]grpc.ServerOption{mw.GrpcServer()}, options...)...)
 }

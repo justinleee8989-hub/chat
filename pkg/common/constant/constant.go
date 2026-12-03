@@ -15,6 +15,8 @@ const (
 	VerificationCodeForLogin         = 3 // Login
 	VerificationCodeForDeleteAccount = 4 // Delete the account (注销账号)
 	VerificationCodeForTwoStep       = 5 // Turn on two-step verification, or reset it at sign-in
+	// Replaces lost encryption keys (XIM E2EE account reset); only that operation accepts it.
+	VerificationCodeForEncryptionReset = 6
 )
 
 const LogFileName = "chat.log"

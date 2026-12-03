@@ -50,4 +50,14 @@ var (
 	ErrTwoStepWrong      = errs.NewCodeError(20212, "TwoStepWrong")      // the extra password is wrong
 	ErrTwoStepLocked     = errs.NewCodeError(20213, "TwoStepLocked")     // too many wrong extra passwords; try again later
 	ErrTwoStepSame       = errs.NewCodeError(20214, "TwoStepSame")       // the extra password is the same as the login password
+
+	// End-to-end encryption.
+	// 20218-20221 were 20208-20210 and 20214 before main took those codes; a code keeps its meaning once used.
+	ErrDeviceRevoked    = errs.NewCodeError(20218, "DeviceRevoked")    // this encryption device was revoked or expired
+	ErrDeviceLimit      = errs.NewCodeError(20219, "DeviceLimit")      // the account already has the maximum number of active devices
+	ErrKeyVersionStale  = errs.NewCodeError(20220, "KeyVersionStale")  // the account keys rotated; sync this device's keys first
+	ErrGroupDismissed   = errs.NewCodeError(20221, "GroupDismissed")   // the group was dismissed
+	ErrGroupKeyConflict = errs.NewCodeError(20215, "GroupKeyConflict") // another device already made this group-key version; use it
+	ErrGroupKeyMembers  = errs.NewCodeError(20216, "GroupKeyMembers")  // the copies do not match the members now; refresh and retry
+	ErrGroupTooLarge    = errs.NewCodeError(20217, "GroupTooLarge")    // the group has more members than encrypted chats support
 )

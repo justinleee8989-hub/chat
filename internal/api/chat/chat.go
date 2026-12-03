@@ -411,3 +411,59 @@ func (o *Api) LatestApplicationVersion(c *gin.Context) {
 func (o *Api) PageApplicationVersion(c *gin.Context) {
 	a2r.Call(c, admin.AdminClient.PageApplicationVersion, o.adminClient)
 }
+
+func (o *Api) E2EEDeviceFind(c *gin.Context) {
+	e2eeCall(c, chatpb.ChatClient.E2EEDeviceFind, o.chatClient)
+}
+
+func (o *Api) E2EEDeviceRegister(c *gin.Context) {
+	e2eeCall(c, chatpb.ChatClient.E2EEDeviceRegister, o.chatClient)
+}
+
+func (o *Api) E2EEDeviceRevoke(c *gin.Context) {
+	e2eeCall(c, chatpb.ChatClient.E2EEDeviceRevoke, o.chatClient)
+}
+
+func (o *Api) E2EEDevicePair(c *gin.Context) {
+	e2eeCall(c, chatpb.ChatClient.E2EEDevicePair, o.chatClient)
+}
+
+func (o *Api) E2EEDevicePairSignal(c *gin.Context) {
+	e2eeCall(c, chatpb.ChatClient.E2EEDevicePairSignal, o.chatClient)
+}
+
+func (o *Api) E2EEKeyAccountSet(c *gin.Context) {
+	e2eeCall(c, chatpb.ChatClient.E2EEKeyAccountSet, o.chatClient)
+}
+
+func (o *Api) E2EEAccountReset(c *gin.Context) {
+	e2eeCall(c, chatpb.ChatClient.E2EEAccountReset, o.chatClient)
+}
+
+func (o *Api) E2EEKeyAccountGet(c *gin.Context) {
+	e2eeCall(c, chatpb.ChatClient.E2EEKeyAccountGet, o.chatClient)
+}
+
+func (o *Api) E2EEKeyAccountPublic(c *gin.Context) {
+	e2eeCall(c, chatpb.ChatClient.E2EEKeyAccountPublic, o.chatClient)
+}
+
+func (o *Api) E2EEKeyGroupPut(c *gin.Context) {
+	e2eeCall(c, chatpb.ChatClient.E2EEKeyGroupPut, o.chatClient)
+}
+
+func (o *Api) E2EEKeyGroupAdd(c *gin.Context) {
+	e2eeCall(c, chatpb.ChatClient.E2EEKeyGroupAdd, o.chatClient)
+}
+
+func (o *Api) E2EEKeyGroupList(c *gin.Context) {
+	e2eeCall(c, chatpb.ChatClient.E2EEKeyGroupList, o.chatClient)
+}
+
+func (o *Api) E2EEKeyGroupState(c *gin.Context) {
+	e2eeCall(c, chatpb.ChatClient.E2EEKeyGroupState, o.chatClient)
+}
+
+func (o *Api) E2EEReportSubmit(c *gin.Context) {
+	e2eeCall(c, chatpb.ChatClient.E2EEReportSubmit, o.chatClient)
+}

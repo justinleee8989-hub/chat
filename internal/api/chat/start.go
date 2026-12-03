@@ -143,6 +143,23 @@ func SetChatRoute(router gin.IRouter, chat *Api, mw *chatmw.MW) {
 	account.POST("/password/reset", chat.ResetPassword)                  // Forgot password
 	account.POST("/password/change", mw.CheckToken, chat.ChangePassword) // Change password
 
+	e2ee := router.Group("/e2ee", recoverE2EERequest, mw.CheckToken, limitE2EERequestBody)
+
+	e2ee.POST("/report/submit", chat.E2EEReportSubmit)
+	e2ee.POST("/device/pair", chat.E2EEDevicePair)
+	e2ee.POST("/device/pair/signal", chat.E2EEDevicePairSignal) // Relay one pairing handshake message
+	e2ee.POST("/device/find", chat.E2EEDeviceFind)              // Read public device directories
+	e2ee.POST("/device/register", chat.E2EEDeviceRegister)      // Register a signed device
+	e2ee.POST("/device/revoke", chat.E2EEDeviceRevoke)          // Record a signed device revocation
+	e2ee.POST("/key/account/set", chat.E2EEKeyAccountSet)       // Create or rotate the account encryption key
+	e2ee.POST("/key/account/get", chat.E2EEKeyAccountGet)       // Read the caller's account keys and sealed secrets
+	e2ee.POST("/key/account/public", chat.E2EEKeyAccountPublic) // Read members' current public account keys
+	e2ee.POST("/account/reset", chat.E2EEAccountReset)          // Replace lost account keys after a verification code
+	e2ee.POST("/key/group/put", chat.E2EEKeyGroupPut)           // Store a new group-key version
+	e2ee.POST("/key/group/add", chat.E2EEKeyGroupAdd)           // Give members copies of existing versions
+	e2ee.POST("/key/group/list", chat.E2EEKeyGroupList)         // Read the caller's group-key copies
+	e2ee.POST("/key/group/state", chat.E2EEKeyGroupState)       // Current version, rekey need and members
+
 	user := router.Group("/user", mw.CheckToken)
 	user.POST("/update", chat.UpdateUserInfo)                  // Edit personal information
 	user.POST("/find/public", chat.FindUserPublicInfo)         // Get user's public information
