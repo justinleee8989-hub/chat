@@ -1,6 +1,9 @@
 package messageextras
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestEditRequiresOriginalAuthor(t *testing.T) {
 	s := Record{}
@@ -41,5 +44,28 @@ func TestRejectUnsupportedMutation(t *testing.T) {
 	}
 	if (&Record{}).Apply("alice", "alice", 102, Request{Action: "edit", Text: "x"}, 1) == nil {
 		t.Fatal("edited image")
+	}
+}
+func TestEncryptedEditKeepsOnlyTheSealedBlob(t *testing.T) {
+	s := Record{}
+	if s.Apply("bob", "alice", 110, Request{Action: "edit", Cipher: "sealed"}, 1) == nil {
+		t.Fatal("non-author edited an encrypted message")
+	}
+	for _, r := range []Request{{Action: "edit", Text: "plain"}, {Action: "edit", Text: "plain", Cipher: "sealed"}, {Action: "edit", Cipher: " "}} {
+		if (&Record{}).Apply("alice", "alice", 110, r, 1) == nil {
+			t.Fatalf("encrypted message took %+v", r)
+		}
+	}
+	if (&Record{}).Apply("alice", "alice", 110, Request{Action: "edit", Cipher: strings.Repeat("x", maxCipherBytes+1)}, 1) == nil {
+		t.Fatal("oversized sealed edit accepted")
+	}
+	if (&Record{}).Apply("alice", "alice", 101, Request{Action: "edit", Text: "plain", Cipher: "sealed"}, 1) == nil {
+		t.Fatal("plaintext message took a sealed edit")
+	}
+	if err := s.Apply("alice", "alice", 110, Request{Action: "edit", Cipher: "sealed"}, 7); err != nil {
+		t.Fatal(err)
+	}
+	if s.Cipher == nil || *s.Cipher != "sealed" || s.Text != nil || s.EditedAt != 7 || s.Revision != 1 {
+		t.Fatalf("sealed edit not kept: %+v", s)
 	}
 }
