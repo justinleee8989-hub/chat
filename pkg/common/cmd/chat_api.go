@@ -28,6 +28,7 @@ func NewChatApiCmd() *ChatApiCmd {
 	ret.RootCmd = NewRootCmd(program.GetProcessName(), WithConfigMap(ret.configMap))
 	ret.ctx = context.WithValue(context.Background(), "version", config.Version)
 	ret.Command.RunE = func(cmd *cobra.Command, args []string) error {
+		ret.apiConfig.ConfigPath = ret.configPath
 		return ret.runE()
 	}
 	return &ret

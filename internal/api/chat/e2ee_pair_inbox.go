@@ -23,6 +23,7 @@ import (
 // the new device's pairing key and the nonce is public, so this keeps nothing the
 // relay did not already see.
 const (
+	pairSignalOffer = "offer"
 	pairSignalNonce = "nonce"
 	pairSignalClose = "close"
 )
@@ -106,7 +107,16 @@ func (o *Api) E2EEDevicePair(c *gin.Context) {
 }
 
 func (o *Api) E2EEDevicePairSignal(c *gin.Context) {
-	e2eeCallThen(c, chatpb.ChatClient.E2EEDevicePairSignal, o.chatClient, func(ctx context.Context, req *chatpb.E2EEDevicePairSignalReq) {
+	body := peekBody(c)
+	// Who sent an offer is filed before the offer goes out: a trusted device asks
+	// for it as soon as the offer arrives.
+	fileOffer := func(ctx context.Context, req *chatpb.E2EEDevicePairSignalReq) {
+		if req.Kind == pairSignalOffer && o.pairOffers != nil {
+			ip, location := o.requestPlace(c)
+			o.keepPairOffer(ctx, req, body, ip, location)
+		}
+	}
+	e2eeCallAround(c, chatpb.ChatClient.E2EEDevicePairSignal, o.chatClient, fileOffer, func(ctx context.Context, req *chatpb.E2EEDevicePairSignalReq) {
 		// Only the nonce and the close go to the waiting device; the reveal goes back
 		// to a device already on OpenIM, which never collects an inbox.
 		if req.Kind == pairSignalNonce || req.Kind == pairSignalClose {

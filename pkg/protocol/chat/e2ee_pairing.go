@@ -34,6 +34,12 @@ func (r *E2EEDevicePairReq) Format() any {
 	return map[string]any{"deviceID": r.DeviceID, "recipientDeviceID": r.RecipientDeviceID, "keyVersion": r.KeyVersion, "envelopeBytes": len(r.Envelope)}
 }
 
+// ValidPairSessionID reports whether id names a pairing session: 32 bytes in lower-case hex.
+func ValidPairSessionID(id string) bool {
+	session, err := hex.DecodeString(id)
+	return err == nil && len(session) == 32 && id == strings.ToLower(id)
+}
+
 // Pairing signals carry the commit-then-reveal handshake behind the six-digit
 // check code: the new device broadcasts a hash of its request (offer), one
 // trusted device answers with a random nonce, then the new device reveals the
@@ -43,8 +49,7 @@ func (r *E2EEDevicePairSignalReq) Check() error {
 	if r == nil || !validE2EEID(r.DeviceID) || r.DeviceID == r.ToDeviceID {
 		return errs.ErrArgs.WrapMsg("invalid pairing signal device")
 	}
-	session, err := hex.DecodeString(r.SessionID)
-	if err != nil || len(session) != 32 || r.SessionID != strings.ToLower(r.SessionID) {
+	if !ValidPairSessionID(r.SessionID) {
 		return errs.ErrArgs.WrapMsg("invalid pairing signal session")
 	}
 	var valid bool

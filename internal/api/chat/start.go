@@ -37,6 +37,7 @@ type Config struct {
 	Redis     config.Redis
 	AppUpdate config.AppUpdate
 
+	ConfigPath string
 	RuntimeEnv string
 }
 
@@ -78,6 +79,11 @@ func Start(ctx context.Context, index int, cfg *Config) error {
 		return err
 	}
 	adminApi.pairInbox = redisPairInbox{rdb: apiRedis}
+	adminApi.pairOffers = redisPairOffers{rdb: apiRedis}
+	if regions := openIPRegions(ctx, cfg.ConfigPath, cfg.ApiConfig.IPRegion.V4, cfg.ApiConfig.IPRegion.V6); regions != nil {
+		adminApi.places = regions
+		defer regions.close()
+	}
 	adminApi.imTokenGrants = redisIMTokenGrants{rdb: apiRedis}
 	go adminApi.deleteDueAccounts(ctx)
 	if err := adminApi.initRTC(ctx, cfg.Share.OpenIM.ApiURL); err != nil {
@@ -157,6 +163,7 @@ func SetChatRoute(router gin.IRouter, chat *Api, mw *chatmw.MW) {
 	e2ee.POST("/device/pair", chat.E2EEDevicePair)
 	e2ee.POST("/device/pair/signal", chat.E2EEDevicePairSignal) // Relay one pairing handshake message
 	e2ee.POST("/device/pair/inbox", chat.E2EEDevicePairInbox)   // Collect pairing replies kept for a device not on OpenIM yet
+	e2ee.POST("/device/pair/offer", chat.E2EEDevicePairOffer)   // Who sent a pairing offer: model, address, place
 	e2ee.POST("/device/find", chat.E2EEDeviceFind)              // Read public device directories
 	e2ee.POST("/device/register", chat.E2EEDeviceRegister)      // Register a signed device
 	e2ee.POST("/device/revoke", chat.E2EEDeviceRevoke)          // Record a signed device revocation

@@ -20,6 +20,13 @@ func e2eeCall[A, B, C any](c *gin.Context, rpc func(C, context.Context, *A, ...g
 // e2eeCallThen also runs then after the RPC succeeds, before answering. It is
 // work on the side: the RPC's result is the answer either way.
 func e2eeCallThen[A, B, C any](c *gin.Context, rpc func(C, context.Context, *A, ...grpc.CallOption) (*B, error), client C, then func(context.Context, *A)) {
+	e2eeCallAround(c, rpc, client, nil, then)
+}
+
+// e2eeCallAround also runs before once the request is valid, ahead of the RPC:
+// for side work that must be in place by the time what the RPC sends arrives.
+// It is side work too, so it cannot stop the RPC.
+func e2eeCallAround[A, B, C any](c *gin.Context, rpc func(C, context.Context, *A, ...grpc.CallOption) (*B, error), client C, before, then func(context.Context, *A)) {
 	req, err := a2r.ParseRequestNotCheck[A](c)
 	if err != nil {
 		apiresp.GinError(c, eerrs.RedactE2EEError(err))
@@ -28,6 +35,9 @@ func e2eeCallThen[A, B, C any](c *gin.Context, rpc func(C, context.Context, *A, 
 	if err = checker.Validate(req); err != nil {
 		apiresp.GinError(c, eerrs.RedactE2EEError(err))
 		return
+	}
+	if before != nil {
+		before(c, req)
 	}
 	resp, err := rpc(client, c, req)
 	if err == nil && then != nil {

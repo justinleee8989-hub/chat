@@ -66,6 +66,11 @@ type API struct {
 		ListenIP string `mapstructure:"listenIP"`
 		Ports    []int  `mapstructure:"ports"`
 	} `mapstructure:"api"`
+	// IPRegion names the ip2region data files, relative to the config directory. Empty turns that IP version off.
+	IPRegion struct {
+		V4 string `mapstructure:"v4"`
+		V6 string `mapstructure:"v6"`
+	} `mapstructure:"ipRegion"`
 }
 
 type APIBot struct {

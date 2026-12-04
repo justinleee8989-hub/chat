@@ -4,3 +4,9 @@ api:
   # Listening ports; if multiple are configured, multiple instances will be launched
   ports: [ 10008 ]
 
+# ip2region data files for showing where a new device signs in from, relative to this directory.
+# They are in the repository (see ip2region/README.md). A missing file only turns the place off
+# for that IP version: the address is still shown.
+ipRegion:
+  v4: ip2region/ip2region_v4.xdb
+  v6: ip2region/ip2region_v6.xdb

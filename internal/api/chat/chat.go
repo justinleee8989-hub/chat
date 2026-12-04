@@ -64,6 +64,10 @@ type Api struct {
 	imApiCaller imapi.CallerInterface
 	// pairInbox keeps pairing replies for a device not on OpenIM yet (e2ee_pair_inbox.go).
 	pairInbox pairInboxStore
+	// pairOffers keeps who sent a pairing offer, for the trusted device (e2ee_pair_offer.go).
+	pairOffers pairOfferStore
+	// places names where an address is (ip_region.go); nil when its data files are missing.
+	places placeLocator
 	// imTokenGrants lets a sign-in that deferred its IM token take it (account_im_token.go).
 	imTokenGrants imTokenGrantStore
 	// imURL is OpenIM's API, for the calls imApiCaller does not have (account_settings.go).

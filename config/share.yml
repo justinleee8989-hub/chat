@@ -11,3 +11,9 @@ openIM:
 chatAdmin:
    # Default username and password for the admin
   - "chatAdmin"
+
+# The request header a reverse proxy puts the client's address in; empty uses the peer address.
+# The proxy must set it itself, so the client cannot: in nginx either
+# "proxy_set_header X-Real-IP $remote_addr;" (overwrites) or
+# "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;" (appends; only the last entry is used).
+# proxyHeader: X-Real-IP
