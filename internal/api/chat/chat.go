@@ -62,6 +62,10 @@ type Api struct {
 	// appUpdates is the update bucket (app_update.go); nil when app updates are off.
 	appUpdates  *appupdate.Blobs
 	imApiCaller imapi.CallerInterface
+	// pairInbox keeps pairing replies for a device not on OpenIM yet (e2ee_pair_inbox.go).
+	pairInbox pairInboxStore
+	// imTokenGrants lets a sign-in that deferred its IM token take it (account_im_token.go).
+	imTokenGrants imTokenGrantStore
 	// imURL is OpenIM's API, for the calls imApiCaller does not have (account_settings.go).
 	imURL string
 }
@@ -173,6 +177,11 @@ func (o *Api) RegisterUser(c *gin.Context) {
 }
 
 func (o *Api) Login(c *gin.Context) {
+	deferIM, err := loginDefersIM(c)
+	if err != nil {
+		apiresp.GinError(c, err)
+		return
+	}
 	req, err := a2r.ParseRequest[chatpb.LoginReq](c)
 	if err != nil {
 		apiresp.GinError(c, err)
@@ -189,14 +198,15 @@ func (o *Api) Login(c *gin.Context) {
 		apiresp.GinError(c, err)
 		return
 	}
-	adminToken, err := o.imApiCaller.ImAdminTokenWithDefaultAdmin(c)
-	if err != nil {
-		apiresp.GinError(c, err)
+	if deferIM {
+		if err := o.grantIMToken(c, resp.UserID, req.Platform, resp.ChatToken); err != nil {
+			apiresp.GinError(c, err)
+			return
+		}
+		apiresp.GinSuccess(c, &apistruct.LoginResp{UserID: resp.UserID, ChatToken: resp.ChatToken, DeletionCanceled: resp.DeletionCanceled})
 		return
 	}
-	apiCtx := mctx.WithApiToken(c, adminToken)
-
-	imToken, err := o.imApiCaller.GetUserToken(apiCtx, resp.UserID, req.Platform)
+	imToken, err := o.userIMToken(c, resp.UserID, req.Platform)
 	if err != nil {
 		apiresp.GinError(c, err)
 		return
@@ -422,14 +432,6 @@ func (o *Api) E2EEDeviceRegister(c *gin.Context) {
 
 func (o *Api) E2EEDeviceRevoke(c *gin.Context) {
 	e2eeCall(c, chatpb.ChatClient.E2EEDeviceRevoke, o.chatClient)
-}
-
-func (o *Api) E2EEDevicePair(c *gin.Context) {
-	e2eeCall(c, chatpb.ChatClient.E2EEDevicePair, o.chatClient)
-}
-
-func (o *Api) E2EEDevicePairSignal(c *gin.Context) {
-	e2eeCall(c, chatpb.ChatClient.E2EEDevicePairSignal, o.chatClient)
 }
 
 func (o *Api) E2EEKeyAccountSet(c *gin.Context) {

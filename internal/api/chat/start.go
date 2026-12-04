@@ -19,6 +19,7 @@ import (
 	disetcd "github.com/openimsdk/chat/pkg/common/kdisc/etcd"
 	adminclient "github.com/openimsdk/chat/pkg/protocol/admin"
 	chatclient "github.com/openimsdk/chat/pkg/protocol/chat"
+	"github.com/openimsdk/tools/db/redisutil"
 	"github.com/openimsdk/tools/discovery/etcd"
 	"github.com/openimsdk/tools/errs"
 	"github.com/openimsdk/tools/mw"
@@ -72,6 +73,12 @@ func Start(ctx context.Context, index int, cfg *Config) error {
 	}
 	adminApi := New(chatClient, adminClient, im, &base)
 	adminApi.imURL = cfg.Share.OpenIM.ApiURL
+	apiRedis, err := redisutil.NewRedisClient(ctx, cfg.Redis.Build())
+	if err != nil {
+		return err
+	}
+	adminApi.pairInbox = redisPairInbox{rdb: apiRedis}
+	adminApi.imTokenGrants = redisIMTokenGrants{rdb: apiRedis}
 	go adminApi.deleteDueAccounts(ctx)
 	if err := adminApi.initRTC(ctx, cfg.Share.OpenIM.ApiURL); err != nil {
 		return err
@@ -142,12 +149,14 @@ func SetChatRoute(router gin.IRouter, chat *Api, mw *chatmw.MW) {
 	account.POST("/login", chat.Login)                                   // Login
 	account.POST("/password/reset", chat.ResetPassword)                  // Forgot password
 	account.POST("/password/change", mw.CheckToken, chat.ChangePassword) // Change password
+	account.POST("/im_token", mw.CheckToken, chat.IMToken)               // IM token for a login that deferred it (signs out the same platform)
 
 	e2ee := router.Group("/e2ee", recoverE2EERequest, mw.CheckToken, limitE2EERequestBody)
 
 	e2ee.POST("/report/submit", chat.E2EEReportSubmit)
 	e2ee.POST("/device/pair", chat.E2EEDevicePair)
 	e2ee.POST("/device/pair/signal", chat.E2EEDevicePairSignal) // Relay one pairing handshake message
+	e2ee.POST("/device/pair/inbox", chat.E2EEDevicePairInbox)   // Collect pairing replies kept for a device not on OpenIM yet
 	e2ee.POST("/device/find", chat.E2EEDeviceFind)              // Read public device directories
 	e2ee.POST("/device/register", chat.E2EEDeviceRegister)      // Register a signed device
 	e2ee.POST("/device/revoke", chat.E2EEDeviceRevoke)          // Record a signed device revocation

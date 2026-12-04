@@ -26,6 +26,9 @@ const (
 	E2EEMaxRequestBody = 2 << 20
 )
 
+// ValidE2EEID is the device and account ID rule, for the API's own E2EE requests.
+func ValidE2EEID(id string) bool { return validE2EEID(id) }
+
 func validE2EEID(id string) bool {
 	return id != "" && utf8.ValidString(id) && utf8.RuneCountInString(id) <= E2EEMaxIDLength &&
 		strings.TrimSpace(id) == id && !strings.ContainsAny(id, "#:")

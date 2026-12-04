@@ -2,7 +2,6 @@ package chat
 
 import (
 	"context"
-	"encoding/json"
 
 	"github.com/openimsdk/chat/pkg/common/imapi"
 	"github.com/openimsdk/chat/pkg/common/mctx"
@@ -11,8 +10,10 @@ import (
 	"github.com/openimsdk/protocol/constant"
 )
 
-// Pairing is an online-only relay. No handshake or account secret is persisted,
-// and the recipient still authenticates the one-time HPKE response natively.
+// Pairing is a relay: it goes to the account's online devices, and the API keeps
+// what is addressed to one device for a few minutes for a device that is not on
+// OpenIM yet (internal/api/chat/e2ee_pair_inbox.go). No account secret is kept;
+// the recipient still authenticates the one-time HPKE response natively.
 func (o *chatSvr) E2EEDevicePair(ctx context.Context, req *chatpb.E2EEDevicePairReq) (*chatpb.E2EEDevicePairResp, error) {
 	userID, _, err := mctx.Check(ctx)
 	if err != nil {
@@ -45,25 +46,20 @@ func (im e2eeOpenIM) sendPairing(ctx context.Context, userID string, req *chatpb
 	if err != nil {
 		return err
 	}
-	payload, err := json.Marshal(struct {
-		UserID     string `json:"userID"`
-		DeviceID   string `json:"deviceID"`
-		RequestID  string `json:"requestID"`
-		Envelope   []byte `json:"envelope"`
-		KeyVersion int64  `json:"keyVersion"`
-	}{userID, req.RecipientDeviceID, req.RequestID, req.Envelope, req.KeyVersion})
+	payload, err := req.NoticeData(userID)
 	if err != nil {
 		return err
 	}
 	_, err = imapi.NewApiCaller[e2eeNotice, struct{}]("/msg/send_business_notification").Call(mctx.WithApiToken(ctx, token), im.url, &e2eeNotice{
-		Key: "xim.e2ee.pair", Data: string(payload), SendUserID: im.admin, RecvUserID: userID, ReliabilityLevel: constant.UnreliableNotification,
+		Key: chatpb.E2EEPairNoticeKey, Data: string(payload), SendUserID: im.admin, RecvUserID: userID, ReliabilityLevel: constant.UnreliableNotification,
 	})
 	return err
 }
 
 // E2EEDevicePairSignal relays one pairing handshake message between devices of
-// the same account. Nothing is stored. Only a registered, active device may
-// answer an offer; the devices verify the request and the check code themselves.
+// the same account (and, like an approval, into the recipient's pairing inbox).
+// Only a registered, active device may answer an offer or close one; the devices
+// verify the request and the check code themselves.
 func (o *chatSvr) E2EEDevicePairSignal(ctx context.Context, req *chatpb.E2EEDevicePairSignalReq) (*chatpb.E2EEDevicePairSignalResp, error) {
 	userID, _, err := mctx.Check(ctx)
 	if err != nil {
@@ -72,7 +68,7 @@ func (o *chatSvr) E2EEDevicePairSignal(ctx context.Context, req *chatpb.E2EEDevi
 	if err := req.Check(); err != nil {
 		return nil, err
 	}
-	if req.Kind == "nonce" {
+	if req.Kind == "nonce" || req.Kind == "close" {
 		if err := o.e2ee.TouchActiveDevice(ctx, userID, req.DeviceID); err != nil {
 			return nil, err
 		}
@@ -89,19 +85,12 @@ func (im e2eeOpenIM) sendPairingSignal(ctx context.Context, userID string, req *
 	if err != nil {
 		return err
 	}
-	payload, err := json.Marshal(struct {
-		UserID     string `json:"userID"`
-		DeviceID   string `json:"deviceID"`
-		ToDeviceID string `json:"toDeviceID"`
-		SessionID  string `json:"sessionID"`
-		Kind       string `json:"kind"`
-		Payload    []byte `json:"payload"`
-	}{userID, req.DeviceID, req.ToDeviceID, req.SessionID, req.Kind, req.Payload})
+	payload, err := req.NoticeData(userID)
 	if err != nil {
 		return err
 	}
 	_, err = imapi.NewApiCaller[e2eeNotice, struct{}]("/msg/send_business_notification").Call(mctx.WithApiToken(ctx, token), im.url, &e2eeNotice{
-		Key: "xim.e2ee.pair.signal", Data: string(payload), SendUserID: im.admin, RecvUserID: userID, ReliabilityLevel: constant.UnreliableNotification,
+		Key: chatpb.E2EEPairSignalNoticeKey, Data: string(payload), SendUserID: im.admin, RecvUserID: userID, ReliabilityLevel: constant.UnreliableNotification,
 	})
 	return err
 }

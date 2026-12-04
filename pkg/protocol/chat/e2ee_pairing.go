@@ -3,8 +3,17 @@ package chat
 import (
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"github.com/openimsdk/tools/errs"
 	"strings"
+)
+
+// Pairing notices reach a device as an OpenIM business notice of this key, with
+// the data as a JSON string. The pairing inbox keeps the same two fields for a
+// device not yet on OpenIM (internal/api/chat/e2ee_pair_inbox.go).
+const (
+	E2EEPairNoticeKey       = "xim.e2ee.pair"
+	E2EEPairSignalNoticeKey = "xim.e2ee.pair.signal"
 )
 
 func (r *E2EEDevicePairReq) Check() error {
@@ -28,7 +37,8 @@ func (r *E2EEDevicePairReq) Format() any {
 // Pairing signals carry the commit-then-reveal handshake behind the six-digit
 // check code: the new device broadcasts a hash of its request (offer), one
 // trusted device answers with a random nonce, then the new device reveals the
-// request to that device only.
+// request to that device only. A close from that trusted device tells the new
+// device its request is void (too many wrong codes, or "not me").
 func (r *E2EEDevicePairSignalReq) Check() error {
 	if r == nil || !validE2EEID(r.DeviceID) || r.DeviceID == r.ToDeviceID {
 		return errs.ErrArgs.WrapMsg("invalid pairing signal device")
@@ -41,7 +51,7 @@ func (r *E2EEDevicePairSignalReq) Check() error {
 	switch r.Kind {
 	case "offer":
 		valid = r.ToDeviceID == "" && len(r.Payload) == 32
-	case "nonce":
+	case "nonce", "close":
 		valid = validE2EEID(r.ToDeviceID) && len(r.Payload) == 32
 	case "reveal":
 		valid = validE2EEID(r.ToDeviceID) && len(r.Payload) > 0 && len(r.Payload) <= 4096
@@ -57,4 +67,27 @@ func (r *E2EEDevicePairSignalReq) Format() any {
 		return nil
 	}
 	return map[string]any{"deviceID": r.DeviceID, "toDeviceID": r.ToDeviceID, "kind": r.Kind, "payloadBytes": len(r.Payload)}
+}
+
+// NoticeData is the approval as the new device reads it.
+func (r *E2EEDevicePairReq) NoticeData(userID string) ([]byte, error) {
+	return json.Marshal(struct {
+		UserID     string `json:"userID"`
+		DeviceID   string `json:"deviceID"`
+		RequestID  string `json:"requestID"`
+		Envelope   []byte `json:"envelope"`
+		KeyVersion int64  `json:"keyVersion"`
+	}{userID, r.RecipientDeviceID, r.RequestID, r.Envelope, r.KeyVersion})
+}
+
+// NoticeData is the signal as the other device reads it.
+func (r *E2EEDevicePairSignalReq) NoticeData(userID string) ([]byte, error) {
+	return json.Marshal(struct {
+		UserID     string `json:"userID"`
+		DeviceID   string `json:"deviceID"`
+		ToDeviceID string `json:"toDeviceID"`
+		SessionID  string `json:"sessionID"`
+		Kind       string `json:"kind"`
+		Payload    []byte `json:"payload"`
+	}{userID, r.DeviceID, r.ToDeviceID, r.SessionID, r.Kind, r.Payload})
 }
