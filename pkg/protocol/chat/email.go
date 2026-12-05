@@ -5,7 +5,6 @@ import "strings"
 // NormalizeEmail is how an email is kept and looked up: without the spaces a
 // keyboard or paste adds, and in lower case, as mail is delivered. Someone who
 // registered name@mail.com and types Name@Mail.com means the same account.
-// tools/email-lowercase brings rows stored before this in line with it.
 func NormalizeEmail(email string) string {
 	return strings.ToLower(strings.TrimSpace(email))
 }
