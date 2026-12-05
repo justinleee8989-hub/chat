@@ -66,5 +66,5 @@ func (a *ChatRpcCmd) runE() error {
 			config.LogConfigFileName,
 		}, nil,
 		chat.Start, grpc.MaxRecvMsgSize(4<<20),
-		grpc.ChainUnaryInterceptor(chat.E2EERecoveryInterceptor))
+		grpc.ChainUnaryInterceptor(chat.EmailInterceptor, chat.E2EERecoveryInterceptor))
 }
