@@ -46,7 +46,7 @@ func ValidPairSessionID(id string) bool {
 // request to that device only. A close from that trusted device tells the new
 // device its request is void (too many wrong codes, or "not me"). A withdraw,
 // broadcast like the offer and carrying the same commitment, tells the trusted
-// devices the new device left its confirm page and its request is void.
+// devices the new device left its confirm page (or was let in) and its request is void.
 func (r *E2EEDevicePairSignalReq) Check() error {
 	if r == nil || !validE2EEID(r.DeviceID) || r.DeviceID == r.ToDeviceID {
 		return errs.ErrArgs.WrapMsg("invalid pairing signal device")
