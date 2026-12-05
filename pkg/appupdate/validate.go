@@ -23,8 +23,10 @@ import (
 )
 
 // AssetPath is where the app downloads an asset from, relative to the manifest URL (expo-updates
-// resolves it against that), so a manifest signed once works whatever host the app talks to.
-const AssetPath = "/app_update/assets/"
+// resolves it against that), so a manifest signed once works whatever host the app talks to. It has
+// no leading slash: chat-api can sit under a path prefix (https://host/chat-api/), which an
+// absolute path would drop, sending the app to the site root.
+const AssetPath = "assets/"
 
 var (
 	channelPattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
