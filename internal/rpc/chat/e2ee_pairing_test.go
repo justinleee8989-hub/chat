@@ -88,6 +88,7 @@ func TestPairingSignalsRelayTheHandshakeAndOnlyActiveDevicesAnswer(t *testing.T)
 		{DeviceID: "phone", ToDeviceID: "new", SessionID: session, Kind: "nonce", Payload: hash},
 		{DeviceID: "new", ToDeviceID: "phone", SessionID: session, Kind: "reveal", Payload: []byte("xim-pair:v1:{}")},
 		{DeviceID: "phone", ToDeviceID: "new", SessionID: session, Kind: "close", Payload: hash},
+		{DeviceID: "new", SessionID: session, Kind: "withdraw", Payload: hash},
 	} {
 		if _, err := srv.E2EEDevicePairSignal(ctx, req); err != nil {
 			t.Fatalf("%s: %v", req.Kind, err)
@@ -102,6 +103,8 @@ func TestPairingSignalsRelayTheHandshakeAndOnlyActiveDevicesAnswer(t *testing.T)
 		{DeviceID: "new", ToDeviceID: "new", SessionID: session, Kind: "nonce", Payload: hash},
 		{DeviceID: "phone", SessionID: session, Kind: "close", Payload: hash},
 		{DeviceID: "phone", ToDeviceID: "new", SessionID: session, Kind: "close", Payload: hash[:16]},
+		{DeviceID: "new", ToDeviceID: "phone", SessionID: session, Kind: "withdraw", Payload: hash},
+		{DeviceID: "new", SessionID: session, Kind: "withdraw", Payload: hash[:16]},
 	} {
 		if _, err := srv.E2EEDevicePairSignal(ctx, req); err == nil {
 			t.Fatalf("accepted malformed %s signal", req.Kind)
@@ -114,7 +117,7 @@ func TestPairingSignalsRelayTheHandshakeAndOnlyActiveDevicesAnswer(t *testing.T)
 	if _, err := srv.E2EEDevicePairSignal(ctx, &chatpb.E2EEDevicePairSignalReq{DeviceID: "lost", ToDeviceID: "new", SessionID: session, Kind: "close", Payload: hash}); err == nil {
 		t.Fatal("a revoked device closed a pairing request")
 	}
-	if strings.Join(kinds, ",") != "offer,nonce,reveal,close" {
+	if strings.Join(kinds, ",") != "offer,nonce,reveal,close,withdraw" {
 		t.Fatalf("relayed %v", kinds)
 	}
 }

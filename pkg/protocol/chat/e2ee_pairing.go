@@ -44,7 +44,9 @@ func ValidPairSessionID(id string) bool {
 // check code: the new device broadcasts a hash of its request (offer), one
 // trusted device answers with a random nonce, then the new device reveals the
 // request to that device only. A close from that trusted device tells the new
-// device its request is void (too many wrong codes, or "not me").
+// device its request is void (too many wrong codes, or "not me"). A withdraw,
+// broadcast like the offer and carrying the same commitment, tells the trusted
+// devices the new device left its confirm page and its request is void.
 func (r *E2EEDevicePairSignalReq) Check() error {
 	if r == nil || !validE2EEID(r.DeviceID) || r.DeviceID == r.ToDeviceID {
 		return errs.ErrArgs.WrapMsg("invalid pairing signal device")
@@ -54,7 +56,7 @@ func (r *E2EEDevicePairSignalReq) Check() error {
 	}
 	var valid bool
 	switch r.Kind {
-	case "offer":
+	case "offer", "withdraw":
 		valid = r.ToDeviceID == "" && len(r.Payload) == 32
 	case "nonce", "close":
 		valid = validE2EEID(r.ToDeviceID) && len(r.Payload) == 32
