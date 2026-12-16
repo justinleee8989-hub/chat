@@ -2,6 +2,8 @@ package chat
 
 import (
 	"context"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/openimsdk/chat/pkg/common/constant"
@@ -14,6 +16,7 @@ import (
 	"github.com/openimsdk/tools/db/redisutil"
 	"github.com/openimsdk/tools/discovery"
 	"github.com/openimsdk/tools/errs"
+	"github.com/openimsdk/tools/log"
 	"github.com/openimsdk/tools/mw"
 	"github.com/redis/go-redis/v9"
 	"golang.org/x/sync/singleflight"
@@ -102,6 +105,10 @@ func Start(ctx context.Context, config *Config, client discovery.SvcDiscoveryReg
 	}
 	srv.Livekit = rtc.NewLiveKit(config.RpcConfig.LiveKit.Key, config.RpcConfig.LiveKit.Secret, config.RpcConfig.LiveKit.URL)
 	srv.AllowRegister = config.RpcConfig.AllowRegister
+	srv.superCodeResets = !productionEnv()
+	if srv.superCodeResets && (mailMode == constant.VerifySuperCode || phoneMode == constant.VerifySuperCode) {
+		log.ZWarn(ctx, "XIM_ENV is not prod: the super code also resets encryption accounts", nil, "XIM_ENV", os.Getenv("XIM_ENV"))
+	}
 	chat.RegisterChatServer(server, &srv)
 	return nil
 }
@@ -123,6 +130,16 @@ type chatSvr struct {
 	Livekit            *rtc.LiveKit
 	ChatAdminUserID    string
 	AllowRegister      bool
+	// The super code may reset an account's encryption keys: anywhere but production (XIM_ENV).
+	superCodeResets bool
+}
+
+// productionEnv: XIM_ENV=prod (or production) marks the production deployment, where an encryption
+// reset needs a code really sent to the account. Any other deployment, XIM_ENV unset included, is a
+// test one (2026-12-16).
+func productionEnv() bool {
+	env := strings.ToLower(strings.TrimSpace(os.Getenv("XIM_ENV")))
+	return env == "prod" || env == "production"
 }
 
 func (o *chatSvr) WithAdminUser(ctx context.Context) context.Context {

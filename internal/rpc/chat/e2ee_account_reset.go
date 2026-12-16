@@ -3,6 +3,7 @@ package chat
 import (
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"strings"
 	"time"
 
@@ -119,8 +120,9 @@ func (o *chatSvr) E2EEAccountReset(ctx context.Context, req *chatpb.E2EEAccountR
 type e2eeResetVerification struct{ Email, AreaCode, PhoneNumber, Code string }
 
 // authorizeEncryptionReset checks a verification code sent to the signed-in account's own email or
-// phone. The deployment's development super code never works here, and the code is consumed for this
-// one operation: a retry of the same operation may present it again, nothing else can.
+// phone. The code is consumed for this one operation: a retry of the same operation may present it
+// again, nothing else can. The deployment's super code works here only outside production
+// (superCodeResets, from XIM_ENV): test accounts there get no real email (2026-12-16).
 func (o *chatSvr) authorizeEncryptionReset(ctx context.Context, userID string, proof e2eeResetVerification, operationHash string) error {
 	email := proof.Email != ""
 	if userID == "" || len(proof.Code) < 4 || len(proof.Code) > 16 || strings.IndexFunc(proof.Code, func(c rune) bool { return c < '0' || c > '9' }) >= 0 ||
@@ -129,12 +131,15 @@ func (o *chatSvr) authorizeEncryptionReset(ctx context.Context, userID string, p
 		return errs.ErrArgs.WrapMsg("invalid encryption reset verification")
 	}
 	account, credentialAccount, credentialType := proof.Email, proof.Email, constant.CredentialEmail
+	superCode := false
 	if email {
-		if o.conf.Mail.Use != constant.VerifyMail {
+		superCode = o.conf.Mail.Use == constant.VerifySuperCode && o.superCodeResets
+		if o.conf.Mail.Use != constant.VerifyMail && !superCode {
 			return errs.ErrNoPermission.WrapMsg("encryption reset requires delivered email verification")
 		}
 	} else {
-		if o.conf.Phone.Use != constant.VerifyALi {
+		superCode = o.conf.Phone.Use == constant.VerifySuperCode && o.superCodeResets
+		if o.conf.Phone.Use != constant.VerifyALi && !superCode {
 			return errs.ErrNoPermission.WrapMsg("encryption reset requires delivered phone verification")
 		}
 		account = o.verifyCodeJoin(proof.AreaCode, proof.PhoneNumber)
@@ -150,6 +155,12 @@ func (o *chatSvr) authorizeEncryptionReset(ctx context.Context, userID string, p
 	}
 	if credential == nil || credential.UserID != userID || credential.Type != credentialType {
 		return errs.ErrNoPermission.WrapMsg("verification credential does not belong to encryption account")
+	}
+	if superCode {
+		if o.Code.SuperCode == "" || subtle.ConstantTimeCompare([]byte(o.Code.SuperCode), []byte(proof.Code)) != 1 {
+			return eerrs.ErrVerifyCodeNotMatch.Wrap()
+		}
+		return nil
 	}
 	last, err := o.Database.TakeLastVerifyCode(ctx, account)
 	if dbutil.IsDBNotFound(err) {

@@ -247,3 +247,57 @@ func TestAccountResetReplacesLostKeysAfterTheOwnEmailCode(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+func TestAccountResetTakesTheSuperCodeOnlyOutsideProduction(t *testing.T) {
+	w := newGroupKeyWorld(t, "alice", "bob")
+	w.noJoined = true
+	w.enroll("alice")
+	w.enroll("bob")
+	oldSSK := w.ssk["alice"].Public().(ed25519.PublicKey)
+	journal := &resetJournal{groupKeyDevices: w.devices,
+		account: chatdb.E2EEAccount{UserID: "alice", SSKPublicKey: oldSSK, Revision: 3},
+		devices: []chatdb.E2EEDevice{{UserID: "alice", DeviceID: "d-alice", Status: chatdb.E2EEDeviceActive}},
+	}
+	// No code was sent: the super code mode sends none.
+	codes := &resetCodes{credential: chatdb.Credential{UserID: "alice", Account: "alice@example.test", Type: constant.CredentialEmail}}
+	w.srv.e2ee, w.srv.Database = journal, codes
+	w.srv.conf.Mail.Use = constant.VerifySuperCode
+	w.srv.Code.SuperCode = "888888"
+	ctx := userContext("alice")
+	request := resetRequest(t, 2)
+	request.VerifyCode = "888888"
+
+	if _, err := w.srv.E2EEAccountReset(ctx, request); !errors.Is(err, errs.ErrNoPermission) {
+		t.Fatal("production took the super code", err)
+	}
+	w.srv.superCodeResets = true
+	wrong := proto.Clone(request).(*chatpb.E2EEAccountResetReq)
+	wrong.VerifyCode = "123456"
+	if _, err := w.srv.E2EEAccountReset(ctx, wrong); !errors.Is(err, eerrs.ErrVerifyCodeNotMatch) {
+		t.Fatal("wrong super code", err)
+	}
+	other := proto.Clone(request).(*chatpb.E2EEAccountResetReq)
+	other.Email = "nobody@example.test"
+	if _, err := w.srv.E2EEAccountReset(ctx, other); !errors.Is(err, errs.ErrNoPermission) {
+		t.Fatal("the super code reset with an email not the account's", err)
+	}
+	if journal.runs != 0 {
+		t.Fatal("a refused reset changed the account")
+	}
+	if _, err := w.srv.E2EEAccountReset(ctx, request); err != nil {
+		t.Fatal(err)
+	}
+	stored, _ := w.store.AccountKey(ctx, "alice")
+	if !bytes.Equal(stored.SSKPublic, request.SskPublic) || journal.runs != 1 || codes.consumed != "" {
+		t.Fatal("account not reset by the super code")
+	}
+}
+
+func TestProductionEnv(t *testing.T) {
+	for env, want := range map[string]bool{"": false, "test": false, "dev": false, "prod": true, " PROD ": true, "production": true} {
+		t.Setenv("XIM_ENV", env)
+		if productionEnv() != want {
+			t.Fatal(env)
+		}
+	}
+}
