@@ -39,6 +39,12 @@ func (o *chatSvr) verifyCodeJoin(areaCode, phoneNumber string) string {
 }
 
 func (o *chatSvr) SendVerifyCode(ctx context.Context, req *chat.SendVerifyCodeReq) (*chat.SendVerifyCodeResp, error) {
+	// In production an encryption reset does not take the super code (authorizeEncryptionReset):
+	// refused here, before a code is typed, not only when the reset is sent (2026-12-16).
+	if int(req.UsedFor) == constant.VerificationCodeForEncryptionReset && !o.superCodeResets &&
+		((req.Email != "" && o.conf.Mail.Use == constant.VerifySuperCode) || (req.Email == "" && o.conf.Phone.Use == constant.VerifySuperCode)) {
+		return nil, errs.ErrNoPermission.WrapMsg("encryption reset requires delivered verification")
+	}
 	switch int(req.UsedFor) {
 	case constant.VerificationCodeForRegister:
 		if err := o.Admin.CheckRegister(ctx, req.Ip); err != nil {

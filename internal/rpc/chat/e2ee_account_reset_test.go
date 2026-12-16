@@ -301,3 +301,12 @@ func TestProductionEnv(t *testing.T) {
 		}
 	}
 }
+
+func TestResetCodeIsRefusedAtOnceWhereTheSuperCodeCannotReset(t *testing.T) {
+	srv := &chatSvr{}
+	srv.conf.Mail.Use = constant.VerifySuperCode
+	req := &chatpb.SendVerifyCodeReq{UsedFor: constant.VerificationCodeForEncryptionReset, Email: "alice@example.test"}
+	if _, err := srv.SendVerifyCode(context.Background(), req); !errors.Is(err, errs.ErrNoPermission) {
+		t.Fatal("production sent a reset code it would not take", err)
+	}
+}
