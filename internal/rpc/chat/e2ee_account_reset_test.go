@@ -295,7 +295,7 @@ func TestAccountResetTakesTheSuperCodeOnlyOutsideProduction(t *testing.T) {
 
 func TestProductionEnv(t *testing.T) {
 	for env, want := range map[string]bool{"": false, "test": false, "dev": false, "prod": true, " PROD ": true, "production": true} {
-		t.Setenv("XIM_ENV", env)
+		t.Setenv("DEPLOY_ENV", env)
 		if productionEnv() != want {
 			t.Fatal(env)
 		}

@@ -107,7 +107,7 @@ func Start(ctx context.Context, config *Config, client discovery.SvcDiscoveryReg
 	srv.AllowRegister = config.RpcConfig.AllowRegister
 	srv.superCodeResets = !productionEnv()
 	if srv.superCodeResets && (mailMode == constant.VerifySuperCode || phoneMode == constant.VerifySuperCode) {
-		log.ZWarn(ctx, "XIM_ENV is not prod: the super code also resets encryption accounts", nil, "XIM_ENV", os.Getenv("XIM_ENV"))
+		log.ZWarn(ctx, "DEPLOY_ENV is not prod: the super code also resets encryption accounts", nil, "DEPLOY_ENV", os.Getenv("DEPLOY_ENV"))
 	}
 	chat.RegisterChatServer(server, &srv)
 	return nil
@@ -130,15 +130,15 @@ type chatSvr struct {
 	Livekit            *rtc.LiveKit
 	ChatAdminUserID    string
 	AllowRegister      bool
-	// The super code may reset an account's encryption keys: anywhere but production (XIM_ENV).
+	// The super code may reset an account's encryption keys: anywhere but production (DEPLOY_ENV).
 	superCodeResets bool
 }
 
-// productionEnv: XIM_ENV=prod (or production) marks the production deployment, where an encryption
-// reset needs a code really sent to the account. Any other deployment, XIM_ENV unset included, is a
+// productionEnv: DEPLOY_ENV=prod (or production) marks the production deployment, where an encryption
+// reset needs a code really sent to the account. Any other deployment, DEPLOY_ENV unset included, is a
 // test one (2026-12-16).
 func productionEnv() bool {
-	env := strings.ToLower(strings.TrimSpace(os.Getenv("XIM_ENV")))
+	env := strings.ToLower(strings.TrimSpace(os.Getenv("DEPLOY_ENV")))
 	return env == "prod" || env == "production"
 }
 

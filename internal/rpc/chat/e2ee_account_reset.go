@@ -122,7 +122,7 @@ type e2eeResetVerification struct{ Email, AreaCode, PhoneNumber, Code string }
 // authorizeEncryptionReset checks a verification code sent to the signed-in account's own email or
 // phone. The code is consumed for this one operation: a retry of the same operation may present it
 // again, nothing else can. The deployment's super code works here only outside production
-// (superCodeResets, from XIM_ENV): test accounts there get no real email (2026-12-16).
+// (superCodeResets, from DEPLOY_ENV): test accounts there get no real email (2026-12-16).
 func (o *chatSvr) authorizeEncryptionReset(ctx context.Context, userID string, proof e2eeResetVerification, operationHash string) error {
 	email := proof.Email != ""
 	if userID == "" || len(proof.Code) < 4 || len(proof.Code) > 16 || strings.IndexFunc(proof.Code, func(c rune) bool { return c < '0' || c > '9' }) >= 0 ||
