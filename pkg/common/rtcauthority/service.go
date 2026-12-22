@@ -28,6 +28,8 @@ type Service struct {
 	UserExists                          func(context.Context, string) error
 	// CallAllowed refuses a one-to-one call the callee's privacy settings do not let in.
 	CallAllowed func(ctx context.Context, caller, callee string) error
+	// Notify tells the clients of a call that changed (CallNotice); nil sends none.
+	Notify func(context.Context, CallNotice) error
 
 	wakeOnce sync.Once
 	wake     chan struct{}

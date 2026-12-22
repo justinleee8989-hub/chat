@@ -65,17 +65,24 @@ func (s *Service) deliverSoon() {
 
 // update is Store.Update for transitions that may end a call (any sweep does):
 // once it commits, the records it queued are sent without waiting for the ticker.
+// The clients of the calls it changed are told too (notify).
 func (s *Service) update(ctx context.Context, apply func(*State) error) error {
 	queued := false
+	var notices []CallNotice
 	err := s.Store.Update(ctx, func(st *State) error {
+		before := statuses(st)
 		if err := apply(st); err != nil {
 			return err
 		}
 		queued = st.recordQueued()
+		notices = changedCalls(before, st)
 		return nil
 	})
 	if err == nil && queued {
 		s.deliverSoon()
+	}
+	if err == nil {
+		s.notify(ctx, notices)
 	}
 	return err
 }

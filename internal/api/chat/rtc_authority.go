@@ -98,6 +98,9 @@ func (o *Api) initRTC(ctx context.Context, imURL string) error {
 	svc.SendRecord = func(ctx context.Context, record rtcauthority.TerminalRecord) error {
 		return o.sendRTCRecord(ctx, imURL, record)
 	}
+	svc.Notify = func(ctx context.Context, notice rtcauthority.CallNotice) error {
+		return o.sendRTCNotice(ctx, imURL, notice)
+	}
 	o.rtcAuthority = svc
 	go svc.Run(ctx)
 	return nil
