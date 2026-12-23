@@ -61,6 +61,17 @@ type businessNotificationReq struct {
 	RecvUserID       string `json:"recvUserID"`
 	SendMsg          bool   `json:"sendMsg"`
 	ReliabilityLevel int    `json:"reliabilityLevel"`
+	// Set, a receiver that is not online also gets an offline push.
+	OfflinePushInfo *offlinePushInfo `json:"offlinePushInfo,omitempty"`
+}
+
+// offlinePushInfo is the IM server's sdkws.OfflinePushInfo, as its API reads it.
+type offlinePushInfo struct {
+	Title         string `json:"title"`
+	Desc          string `json:"desc"`
+	Ex            string `json:"ex"`
+	IOSPushSound  string `json:"iOSPushSound"`
+	IOSBadgeCount bool   `json:"iOSBadgeCount"`
 }
 
 type businessNotificationResp struct{}

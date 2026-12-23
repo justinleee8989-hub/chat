@@ -17,8 +17,14 @@ const rtcCallNotificationKey = "rtc_call"
 
 var rtcGroupMemberIDs = imapi.NewApiCaller[group.GetGroupMemberUserIDsReq, group.GetGroupMemberUserIDsResp]("/group/get_group_member_user_id")
 
+// ringingPush is the offline push of a one-to-one call ringing: the callee's iPhone
+// in the background says "a call is coming in" (in its own language, from "kind"),
+// and lists the call once opened. No caller, room or text in it.
+var ringingPush = &offlinePushInfo{Title: "XIM", Desc: "XIM", Ex: `{"kind":"call"}`, IOSPushSound: "default"}
+
 // rtcNoticeRequests are the notifications for notice: one per user it goes to.
-// Online only: a device that is not connected lists its calls when it comes back.
+// Online only, but for a one-to-one call ringing (ringingPush): a device that is not
+// connected lists its calls when it comes back.
 func rtcNoticeRequests(notice rtcauthority.CallNotice, users []string, sender string) ([]businessNotificationReq, error) {
 	data, err := json.Marshal(notice)
 	if err != nil {
@@ -31,7 +37,11 @@ func rtcNoticeRequests(notice rtcauthority.CallNotice, users []string, sender st
 			continue
 		}
 		seen[id] = true
-		requests = append(requests, businessNotificationReq{Key: rtcCallNotificationKey, Data: string(data), SendUserID: sender, RecvUserID: id, ReliabilityLevel: 1})
+		request := businessNotificationReq{Key: rtcCallNotificationKey, Data: string(data), SendUserID: sender, RecvUserID: id, ReliabilityLevel: 1}
+		if notice.Status == "ringing" && notice.GroupID == "" {
+			request.OfflinePushInfo = ringingPush
+		}
+		requests = append(requests, request)
 	}
 	return requests, nil
 }
