@@ -15,6 +15,12 @@ type CallNotice struct {
 	Status  string   `json:"status"`
 	GroupID string   `json:"groupID,omitempty"`
 	Users   []string `json:"-"`
+	// A one-to-one call's callee, and whether it was ringing before this change: its devices
+	// in the background were told so with a push, which this one replaces.
+	Callee string `json:"-"`
+	Rang   bool   `json:"-"`
+	// Who placed a one-to-one call: the callee's system call screen names them (CallKit).
+	Caller string `json:"-"`
 }
 
 // statuses is each call's status before an update, to tell what it changed.
@@ -54,9 +60,10 @@ func changedCalls(before map[string]string, st *State) []CallNotice {
 			}
 		case c.Callee == "":
 		case c.Status == "ringing" && !existed:
-			notices = append(notices, CallNotice{Room: room, Status: c.Status, Users: []string{c.Callee}})
+			notices = append(notices, CallNotice{Room: room, Status: c.Status, Users: []string{c.Callee}, Callee: c.Callee, Caller: c.Caller})
 		case c.Status == "accepted" || ended:
-			notices = append(notices, CallNotice{Room: room, Status: c.Status, Users: []string{c.Caller, c.Callee}})
+			notices = append(notices, CallNotice{Room: room, Status: c.Status, Users: []string{c.Caller, c.Callee},
+				Callee: c.Callee, Caller: c.Caller, Rang: existed && previous == "ringing"})
 		}
 	}
 	sort.Slice(notices, func(i, j int) bool { return notices[i].Room < notices[j].Room })

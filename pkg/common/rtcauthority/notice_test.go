@@ -20,11 +20,11 @@ func step(t *testing.T, st *State, change func(*State) error) []CallNotice {
 func TestNoticesFollowAOneToOneCall(t *testing.T) {
 	st := &State{Calls: map[string]*Call{}}
 	got := step(t, st, func(s *State) error { _, err := s.Create("r", "a", "b", "", 1000); return err })
-	if want := []CallNotice{{Room: "r", Status: "ringing", Users: []string{"b"}}}; !reflect.DeepEqual(got, want) {
+	if want := []CallNotice{{Room: "r", Status: "ringing", Users: []string{"b"}, Callee: "b", Caller: "a"}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("ringing: %+v", got)
 	}
 	got = step(t, st, func(s *State) error { _, err := s.Action("r", "b", "accept", 1001); return err })
-	if want := []CallNotice{{Room: "r", Status: "accepted", Users: []string{"a", "b"}}}; !reflect.DeepEqual(got, want) {
+	if want := []CallNotice{{Room: "r", Status: "accepted", Users: []string{"a", "b"}, Callee: "b", Caller: "a", Rang: true}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("accepted: %+v", got)
 	}
 	// A heartbeat changes nothing anyone needs to hear about.
@@ -32,7 +32,7 @@ func TestNoticesFollowAOneToOneCall(t *testing.T) {
 		t.Fatalf("heartbeat: %+v", got)
 	}
 	got = step(t, st, func(s *State) error { _, err := s.Action("r", "a", "end", 1003); return err })
-	if want := []CallNotice{{Room: "r", Status: "ended", Users: []string{"a", "b"}}}; !reflect.DeepEqual(got, want) {
+	if want := []CallNotice{{Room: "r", Status: "ended", Users: []string{"a", "b"}, Callee: "b", Caller: "a"}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("ended: %+v", got)
 	}
 	// Ending it again, or listing calls, says nothing more.
@@ -45,7 +45,7 @@ func TestNoticesForCallsEndedWithoutAnyoneActing(t *testing.T) {
 	st := &State{Calls: map[string]*Call{}}
 	step(t, st, func(s *State) error { _, err := s.Create("r", "a", "b", "", 1000); return err })
 	got := step(t, st, func(s *State) error { s.Sweep(1000 + RingMS); return nil })
-	if want := []CallNotice{{Room: "r", Status: "missed", Users: []string{"a", "b"}}}; !reflect.DeepEqual(got, want) {
+	if want := []CallNotice{{Room: "r", Status: "missed", Users: []string{"a", "b"}, Callee: "b", Caller: "a", Rang: true}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("missed: %+v", got)
 	}
 	got = step(t, st, func(s *State) error { _, err := s.Create("c", "a", "b", "", 50000); return err })
@@ -53,7 +53,7 @@ func TestNoticesForCallsEndedWithoutAnyoneActing(t *testing.T) {
 		t.Fatalf("second call: %+v", got)
 	}
 	got = step(t, st, func(s *State) error { _, err := s.Action("c", "a", "cancel", 50001); return err })
-	if want := []CallNotice{{Room: "c", Status: "canceled", Users: []string{"a", "b"}}}; !reflect.DeepEqual(got, want) {
+	if want := []CallNotice{{Room: "c", Status: "canceled", Users: []string{"a", "b"}, Callee: "b", Caller: "a", Rang: true}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("canceled: %+v", got)
 	}
 }
