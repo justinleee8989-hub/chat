@@ -26,6 +26,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/openimsdk/chat/pkg/common/apistruct"
+	"github.com/openimsdk/chat/pkg/common/constant"
 	"github.com/openimsdk/chat/pkg/common/imapi"
 	"github.com/openimsdk/chat/pkg/common/mctx"
 	"github.com/openimsdk/chat/pkg/common/rtcauthority"
@@ -392,8 +393,14 @@ func (o *Api) SearchFriend(c *gin.Context) {
 		apiresp.GinError(c, err)
 		return
 	}
-	if req.UserID == "" {
-		req.UserID = mctx.GetOpUserID(c)
+	viewer, userType, err := mctx.Check(c)
+	if err != nil {
+		apiresp.GinError(c, err)
+		return
+	}
+	// Only the admin panel may look at someone else's friends; a user always searches their own.
+	if userType != constant.AdminUser || req.UserID == "" {
+		req.UserID = viewer
 	}
 	imToken, err := o.imApiCaller.ImAdminTokenWithDefaultAdmin(c)
 	if err != nil {
