@@ -17,6 +17,10 @@ package eerrs
 import "github.com/openimsdk/tools/errs"
 
 var (
+	// OpenIM's codes for a single chat the peer does not accept (msg verify.go), so the client
+	// says the same thing whichever server refused: blocked by the peer, or not the peer's friend.
+	ErrBlockedByPeer            = errs.NewCodeError(1302, "BlockedByPeer")
+	ErrNotPeersFriend           = errs.NewCodeError(1303, "NotPeersFriend")
 	ErrPassword                 = errs.NewCodeError(20001, "PasswordError")
 	ErrAccountNotFound          = errs.NewCodeError(20002, "AccountNotFound")
 	ErrPhoneAlreadyRegister     = errs.NewCodeError(20003, "PhoneAlreadyRegister")

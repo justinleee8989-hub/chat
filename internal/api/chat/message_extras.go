@@ -81,6 +81,12 @@ func (o *Api) messageExtras(ctx context.Context, actor string, req messageextras
 		if err = checkMessageExtrasGroupMember(ctx, o.extrasIMURL, o.imApiCaller, gid, actor); err != nil {
 			return nil, err
 		}
+	} else if peer := conv.Conversation.UserID; req.Action != "get" && peer != "" && peer != actor {
+		// An edit or a reaction reaches the peer like a message: only friends (as OpenIM's
+		// friendVerify does for sending and revoking).
+		if err = checkMessageExtrasPeer(ctx, o.extrasIMURL, actor, peer); err != nil {
+			return nil, err
+		}
 	}
 	digest := sha256.Sum256([]byte(req.ConversationID))
 	key := "im:message-extras:v1:" + hex.EncodeToString(digest[:])
