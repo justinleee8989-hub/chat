@@ -169,7 +169,20 @@ type Chat struct {
 		Key    string `mapstructure:"key"`
 		Secret string `mapstructure:"secret"`
 	} `mapstructure:"liveKit"`
-	AllowRegister bool `mapstructure:"allowRegister"`
+	AllowRegister bool       `mapstructure:"allowRegister"`
+	LoginLimit    LoginLimit `mapstructure:"loginLimit"`
+}
+
+// LoginLimit locks password sign-in after repeated wrong passwords. Zero values take the
+// defaults: an account locks after 5 failures, an IP after 30, first for 60 seconds, doubling
+// with each further failure up to 3600 seconds; failures are forgotten 86400 seconds after the
+// last one, or at once for the account when it signs in.
+type LoginLimit struct {
+	AccountMaxFails int `mapstructure:"accountMaxFails"`
+	IPMaxFails      int `mapstructure:"ipMaxFails"`
+	BaseLockSeconds int `mapstructure:"baseLockSeconds"`
+	MaxLockSeconds  int `mapstructure:"maxLockSeconds"`
+	WindowSeconds   int `mapstructure:"windowSeconds"`
 }
 
 type Bot struct {
@@ -216,7 +229,8 @@ type Admin struct {
 	TokenPolicy struct {
 		Expire int `mapstructure:"expire"`
 	} `mapstructure:"tokenPolicy"`
-	Secret string `mapstructure:"secret"`
+	Secret     string     `mapstructure:"secret"`
+	LoginLimit LoginLimit `mapstructure:"loginLimit"`
 }
 
 type Log struct {

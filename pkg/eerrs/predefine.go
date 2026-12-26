@@ -50,6 +50,7 @@ var (
 	ErrTwoStepWrong      = errs.NewCodeError(20212, "TwoStepWrong")      // the extra password is wrong
 	ErrTwoStepLocked     = errs.NewCodeError(20213, "TwoStepLocked")     // too many wrong extra passwords; try again later
 	ErrTwoStepSame       = errs.NewCodeError(20214, "TwoStepSame")       // the extra password is the same as the login password
+	ErrLoginLocked       = errs.NewCodeError(20222, "LoginLocked")       // too many wrong passwords for this account or from this address; errDlt is the seconds to wait
 
 	// End-to-end encryption.
 	// 20218-20221 were 20208-20210 and 20214 before main took those codes; a code keeps its meaning once used.

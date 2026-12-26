@@ -88,6 +88,11 @@ func Start(ctx context.Context, config *Config, client discovery.SvcDiscoveryReg
 	srv.e2eeCache = cache.ConnectE2EECache(ctx, func(ctx context.Context) (redis.UniversalClient, error) {
 		return redisutil.NewRedisClient(ctx, redisConfig)
 	}, 5*time.Second)
+	limits := config.RpcConfig.LoginLimit
+	accountPolicy, ipPolicy := cache.LoginPolicies(limits.AccountMaxFails, limits.IPMaxFails, limits.BaseLockSeconds, limits.MaxLockSeconds, limits.WindowSeconds)
+	srv.loginLimit = cache.ConnectLoginLimiter(func(ctx context.Context) (redis.UniversalClient, error) {
+		return redisutil.NewRedisClient(ctx, redisConfig)
+	}, 5*time.Second, "user", accountPolicy, ipPolicy)
 	openIM := config.Share.OpenIM
 	srv.e2eeIM = e2eeOpenIM{api: imapi.New(openIM.ApiURL, openIM.Secret, openIM.AdminUserID), url: openIM.ApiURL, admin: openIM.AdminUserID}
 	conn, err := client.GetConn(ctx, config.Discovery.RpcService.Admin, grpc.WithTransportCredentials(insecure.NewCredentials()), mw.GrpcClient())
@@ -132,6 +137,8 @@ type chatSvr struct {
 	AllowRegister      bool
 	// The super code may reset an account's encryption keys: anywhere but production (DEPLOY_ENV).
 	superCodeResets bool
+	// loginLimit locks password checks after repeated wrong passwords.
+	loginLimit cache.LoginLimiter
 }
 
 // productionEnv: DEPLOY_ENV=prod (or production) marks the production deployment, where an encryption

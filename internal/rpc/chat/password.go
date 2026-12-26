@@ -93,8 +93,12 @@ func (o *chatSvr) ChangePassword(ctx context.Context, req *chat.ChangePasswordRe
 		return nil, err
 	}
 	if userType != constant.AdminUser {
+		// The current password counts against the same limit as sign-in.
+		if err := loginLocked(ctx, o.loginLimit, req.UserID, ""); err != nil {
+			return nil, err
+		}
 		if user.Password != req.CurrentPassword {
-			return nil, eerrs.ErrPassword.WrapMsg("current password is wrong")
+			return nil, loginFailed(ctx, o.loginLimit, req.UserID, "", eerrs.ErrPassword.WrapMsg("current password is wrong"))
 		}
 	}
 	if user.Password != req.NewPassword {

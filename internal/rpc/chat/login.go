@@ -518,10 +518,20 @@ func (o *chatSvr) Login(ctx context.Context, req *chat.LoginReq) (*chat.LoginRes
 	default:
 		return nil, errs.ErrArgs.WrapMsg("account or phone number or email must be set")
 	}
+	if req.Password != "" {
+		if err := loginLocked(ctx, o.loginLimit, "", req.Ip); err != nil {
+			return nil, err
+		}
+	}
 	credential, err = o.Database.TakeCredentialByAccount(ctx, acc)
 	if err != nil {
 		if dbutil.IsDBNotFound(err) {
-			return nil, eerrs.ErrAccountNotFound.WrapMsg("user unregistered")
+			notFound := eerrs.ErrAccountNotFound.WrapMsg("user unregistered")
+			if req.Password != "" {
+				// Guessing accounts from one address counts against that address.
+				return nil, loginFailed(ctx, o.loginLimit, "", req.Ip, notFound)
+			}
+			return nil, notFound
 		}
 		return nil, err
 	}
@@ -552,13 +562,18 @@ func (o *chatSvr) Login(ctx context.Context, req *chat.LoginReq) (*chat.LoginRes
 			verifyCodeID = &id
 		}
 	} else {
+		// While locked, even the right password is refused, so guessing learns nothing.
+		if err := loginLocked(ctx, o.loginLimit, credential.UserID, req.Ip); err != nil {
+			return nil, err
+		}
 		account, err := o.Database.TakeAccount(ctx, credential.UserID)
 		if err != nil {
 			return nil, err
 		}
 		if account.Password != req.Password {
-			return nil, eerrs.ErrPassword.Wrap()
+			return nil, loginFailed(ctx, o.loginLimit, credential.UserID, req.Ip, eerrs.ErrPassword.Wrap())
 		}
+		loginSucceeded(ctx, o.loginLimit, credential.UserID)
 	}
 	twoStepCodeID, err := o.loginTwoStep(ctx, credential.UserID, req)
 	if err != nil {

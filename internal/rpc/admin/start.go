@@ -10,6 +10,7 @@ import (
 	"github.com/openimsdk/chat/pkg/appupdate"
 	"github.com/openimsdk/chat/pkg/common/config"
 	"github.com/openimsdk/chat/pkg/common/constant"
+	"github.com/openimsdk/chat/pkg/common/db/cache"
 	"github.com/openimsdk/chat/pkg/common/db/database"
 	"github.com/openimsdk/chat/pkg/common/db/dbutil"
 	"github.com/openimsdk/chat/pkg/common/db/table/admin"
@@ -54,6 +55,9 @@ func Start(ctx context.Context, config *Config, client discovery.SvcDiscoveryReg
 		return err
 	}
 	var srv adminServer
+	limits := config.RpcConfig.LoginLimit
+	accountPolicy, ipPolicy := cache.LoginPolicies(limits.AccountMaxFails, limits.IPMaxFails, limits.BaseLockSeconds, limits.MaxLockSeconds, limits.WindowSeconds)
+	srv.loginLimit = cache.NewLoginLimiter(rdb, "admin", accountPolicy, ipPolicy)
 	srv.Database, err = database.NewAdminDatabase(mgocli, rdb)
 	if err != nil {
 		return err
@@ -89,6 +93,8 @@ type adminServer struct {
 	Token    *tokenverify.Token
 	// AppUpdates is 热更新's storage and signature check (app-update.yml).
 	AppUpdates appUpdates
+	// loginLimit locks an admin account after repeated wrong passwords.
+	loginLimit cache.LoginLimiter
 }
 
 func (o *adminServer) initAdmin(ctx context.Context, admins []string, imUserID string) error {

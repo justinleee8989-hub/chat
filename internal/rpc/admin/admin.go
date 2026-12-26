@@ -180,9 +180,14 @@ func (o *adminServer) Login(ctx context.Context, req *admin.LoginReq) (*admin.Lo
 		}
 		return nil, err
 	}
-	if a.Password != req.Password {
-		return nil, eerrs.ErrPassword.Wrap()
+	// Admin accounts may share one user ID, so the account name is what is counted.
+	if err := o.loginLocked(ctx, a.Account); err != nil {
+		return nil, err
 	}
+	if a.Password != req.Password {
+		return nil, o.loginFailed(ctx, a.Account)
+	}
+	o.loginSucceeded(ctx, a.Account)
 	adminToken, err := o.CreateToken(ctx, &admin.CreateTokenReq{UserID: a.UserID, UserType: constant.AdminUser})
 	if err != nil {
 		return nil, err

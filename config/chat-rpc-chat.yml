@@ -43,3 +43,15 @@ allowRegister: true
 e2eeAudit:
   currentVersion: 0
   keys: []
+
+# Password sign-in limit, counted in Redis. 0 takes the default shown. An account locks after
+# accountMaxFails wrong passwords, an IP after ipMaxFails; the first lock lasts baseLockSeconds
+# and doubles with every further failure up to maxLockSeconds. Failures are forgotten
+# windowSeconds after the last one, and an account's at once when it signs in. A locked sign-in
+# gets error 20222 (LoginLocked) with the seconds to wait in errDlt.
+loginLimit:
+  accountMaxFails: 0 # 5
+  ipMaxFails: 0 # 30
+  baseLockSeconds: 0 # 60
+  maxLockSeconds: 0 # 3600
+  windowSeconds: 0 # 86400
