@@ -27,7 +27,8 @@ type LoginPolicy struct {
 	Window   time.Duration
 }
 
-// Default policies, used for any value the configuration leaves at zero.
+// Default policies, used for any value the configuration leaves at zero. They are the only
+// place the defaults are written: config.LoginLimit and the config files refer here.
 var (
 	DefaultAccountLoginPolicy = LoginPolicy{MaxFails: 5, BaseLock: time.Minute, MaxLock: time.Hour, Window: 24 * time.Hour}
 	DefaultIPLoginPolicy      = LoginPolicy{MaxFails: 30, BaseLock: time.Minute, MaxLock: time.Hour, Window: 24 * time.Hour}

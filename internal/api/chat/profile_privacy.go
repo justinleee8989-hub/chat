@@ -75,7 +75,8 @@ func hideFullInfoBirthdays(ctx context.Context, viewer string, isAdmin bool, use
 }
 
 // hideOthersBirthAudience drops other users' birthday setting once it has been applied: the
-// RPC keeps it only so the birthday can be trimmed here.
+// RPC's redactFullInfoForOthers (internal/rpc/chat/utils.go) keeps it only so the birthday can
+// be trimmed here. FindUserPublicInfo reads it from the full profile for the same reason.
 func hideOthersBirthAudience(viewer string, isAdmin bool, users []*common.UserFullInfo) {
 	if isAdmin {
 		return

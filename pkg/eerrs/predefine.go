@@ -65,4 +65,8 @@ var (
 	ErrGroupKeyConflict = errs.NewCodeError(20215, "GroupKeyConflict") // another device already made this group-key version; use it
 	ErrGroupKeyMembers  = errs.NewCodeError(20216, "GroupKeyMembers")  // the copies do not match the members now; refresh and retry
 	ErrGroupTooLarge    = errs.NewCodeError(20217, "GroupTooLarge")    // the group has more members than encrypted chats support
+
+	// The sign-in waits for approval by another device of the account: until then its token
+	// reaches only the approval routes, and every other route answers this code.
+	ErrSignInPendingApproval = errs.NewCodeError(20223, "SignInPendingApproval")
 )

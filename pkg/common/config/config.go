@@ -173,10 +173,11 @@ type Chat struct {
 	LoginLimit    LoginLimit `mapstructure:"loginLimit"`
 }
 
-// LoginLimit locks password sign-in after repeated wrong passwords. Zero values take the
-// defaults: an account locks after 5 failures, an IP after 30, first for 60 seconds, doubling
-// with each further failure up to 3600 seconds; failures are forgotten 86400 seconds after the
-// last one, or at once for the account when it signs in.
+// LoginLimit locks password sign-in after repeated wrong passwords: an account after
+// AccountMaxFails failures, an IP after IPMaxFails, first for BaseLockSeconds, doubling with each
+// further failure up to MaxLockSeconds; failures are forgotten WindowSeconds after the last one,
+// or at once for the account when it signs in. Zero values take the defaults, kept in one place:
+// cache.DefaultAccountLoginPolicy and cache.DefaultIPLoginPolicy (pkg/common/db/cache).
 type LoginLimit struct {
 	AccountMaxFails int `mapstructure:"accountMaxFails"`
 	IPMaxFails      int `mapstructure:"ipMaxFails"`

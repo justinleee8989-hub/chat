@@ -140,6 +140,10 @@ func (o *chatSvr) checkRegisterInfo(ctx context.Context, user *chat.RegisterUser
 // profile: what /user/find/public would show, plus the birthday audience the API layer needs
 // to decide whether the birthday is shown. Phone number, area code, email, notification and
 // privacy settings stay with the user and admins.
+//
+// The birthday itself is trimmed in the API layer (internal/api/chat/profile_privacy.go:
+// hideFullInfoBirthdays, then hideOthersBirthAudience clears the audience kept here), because
+// only it asks OpenIM who is whose friend. Birth and BirthVisibility pass through here as is.
 func redactFullInfoForOthers(actor string, userType int32, users []*common.UserFullInfo) {
 	if userType == constant.AdminUser {
 		return

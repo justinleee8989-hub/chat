@@ -19,6 +19,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/openimsdk/chat/pkg/common/constant"
+	"github.com/openimsdk/chat/pkg/eerrs"
 	"github.com/openimsdk/chat/pkg/protocol/admin"
 	constantpb "github.com/openimsdk/protocol/constant"
 	"github.com/openimsdk/tools/apiresp"
@@ -77,7 +78,7 @@ func (o *MW) checkTokenState(c *gin.Context, userID string, token string, pendin
 			return errs.ErrTokenExpired.Wrap()
 		case constant.PendingChatToken:
 			if !pending {
-				return errs.ErrNoPermission.WrapMsg("sign-in waits for approval by another device")
+				return eerrs.ErrSignInPendingApproval.WrapMsg("sign-in waits for approval by another device")
 			}
 		default:
 			return errs.ErrTokenUnknown.Wrap()

@@ -99,11 +99,12 @@ func (o *Attribute) Search(ctx context.Context, keyword string, genders []int32,
 		}
 	}
 	if keyword != "" {
+		pattern := regexp.QuoteMeta(keyword)
 		filter["$or"] = []bson.M{
-			{"user_id": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
-			{"account": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
-			{"nickname": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
-			{"phone_number": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
+			{"user_id": bson.M{"$regex": pattern, "$options": "i"}},
+			{"account": bson.M{"$regex": pattern, "$options": "i"}},
+			{"nickname": bson.M{"$regex": pattern, "$options": "i"}},
+			{"phone_number": bson.M{"$regex": pattern, "$options": "i"}},
 		}
 	}
 	return mongoutil.FindPage[*chat.Attribute](ctx, o.coll, filter, pagination)
@@ -195,12 +196,13 @@ func (o *Attribute) SearchUser(ctx context.Context, keyword string, userIDs []st
 		}
 	}
 	if keyword != "" {
+		pattern := regexp.QuoteMeta(keyword)
 		filter["$or"] = []bson.M{
-			{"user_id": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
-			{"account": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
-			{"nickname": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
-			{"phone_number": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
-			{"email": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
+			{"user_id": bson.M{"$regex": pattern, "$options": "i"}},
+			{"account": bson.M{"$regex": pattern, "$options": "i"}},
+			{"nickname": bson.M{"$regex": pattern, "$options": "i"}},
+			{"phone_number": bson.M{"$regex": pattern, "$options": "i"}},
+			{"email": bson.M{"$regex": pattern, "$options": "i"}},
 		}
 	}
 	return mongoutil.FindPage[*chat.Attribute](ctx, o.coll, filter, pagination)

@@ -2,6 +2,8 @@ package chat
 
 import (
 	"context"
+	"regexp"
+
 	"github.com/openimsdk/chat/pkg/common/db/table/chat"
 	"github.com/openimsdk/tools/db/mongoutil"
 	"github.com/openimsdk/tools/db/pagination"
@@ -9,7 +11,6 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
-	"regexp"
 )
 
 func NewCredential(db *mongo.Database) (chat.CredentialInterface, error) {
@@ -95,9 +96,10 @@ func (o *Credential) SearchNormalUser(ctx context.Context, keyword string, forbi
 		}
 	}
 	if keyword != "" {
+		pattern := regexp.QuoteMeta(keyword)
 		filter["$or"] = []bson.M{
-			{"user_id": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
-			{"account": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
+			{"user_id": bson.M{"$regex": pattern, "$options": "i"}},
+			{"account": bson.M{"$regex": pattern, "$options": "i"}},
 		}
 	}
 	return mongoutil.FindPage[*chat.Credential](ctx, o.coll, filter, pagination)
@@ -112,9 +114,10 @@ func (o *Credential) SearchUser(ctx context.Context, keyword string, userIDs []s
 		}
 	}
 	if keyword != "" {
+		pattern := regexp.QuoteMeta(keyword)
 		filter["$or"] = []bson.M{
-			{"user_id": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
-			{"account": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
+			{"user_id": bson.M{"$regex": pattern, "$options": "i"}},
+			{"account": bson.M{"$regex": pattern, "$options": "i"}},
 		}
 	}
 	return mongoutil.FindPage[*chat.Credential](ctx, o.coll, filter, pagination)

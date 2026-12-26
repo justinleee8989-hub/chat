@@ -12,8 +12,8 @@ tokenPolicy:
 secret: chat123
 # Admin sign-in limit per admin account and per client IP, as loginLimit in chat-rpc-chat.yml.
 loginLimit:
-  accountMaxFails: 0 # 5
-  ipMaxFails: 0 # 30
-  baseLockSeconds: 0 # 60
-  maxLockSeconds: 0 # 3600
-  windowSeconds: 0 # 86400
+  accountMaxFails: 0
+  ipMaxFails: 0
+  baseLockSeconds: 0
+  maxLockSeconds: 0
+  windowSeconds: 0

@@ -75,12 +75,13 @@ func (o *Applet) Search(ctx context.Context, keyword string, pagination paginati
 	filter := bson.M{}
 
 	if keyword != "" {
+		pattern := regexp.QuoteMeta(keyword)
 		filter = bson.M{
 			"$or": []bson.M{
-				{"name": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
-				{"id": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
-				{"app_id": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
-				{"version": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
+				{"name": bson.M{"$regex": pattern, "$options": "i"}},
+				{"id": bson.M{"$regex": pattern, "$options": "i"}},
+				{"app_id": bson.M{"$regex": pattern, "$options": "i"}},
+				{"version": bson.M{"$regex": pattern, "$options": "i"}},
 			},
 		}
 	}
