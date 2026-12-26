@@ -80,20 +80,17 @@ func (k *e2eeAuditKeyring) openPut(conversationID string, version, auditKeyVersi
 const e2eeGroupKeyCommitLabel = "xim-group-key-commit-v1"
 
 // groupKeyCommitment is HMAC-SHA256 keyed with the 32-byte group key over the ASCII bytes of
-// "xim-group-key-commit-v1" (32 bytes). Members check it against the key in their own copy, and
-// the server against the key in the audit copy, so every copy is the same key.
+// "xim-group-key-commit-v1"; the result is 32 bytes. Members check it against the key in their
+// own copy, and the server against the key in the audit copy, so every copy is the same key.
 func groupKeyCommitment(groupKey []byte) []byte {
 	mac := hmac.New(sha256.New, groupKey)
 	mac.Write([]byte(e2eeGroupKeyCommitLabel))
 	return mac.Sum(nil)
 }
 
-// checkGroupKeyCommitment compares a put's commitment with the key opened from its audit copy.
-// An absent commitment is not checked yet (clients do not send one so far).
+// checkGroupKeyCommitment compares a put's commitment (required by E2EEKeyGroupPutReq.Check)
+// with the key opened from its audit copy.
 func checkGroupKeyCommitment(groupKey, commitment []byte) error {
-	if len(commitment) == 0 {
-		return nil
-	}
 	if !hmac.Equal(groupKeyCommitment(groupKey), commitment) {
 		return errs.ErrArgs.WrapMsg("group key commitment does not match the audit copy")
 	}

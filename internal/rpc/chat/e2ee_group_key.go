@@ -257,13 +257,13 @@ func (o *chatSvr) E2EEKeyGroupPut(ctx context.Context, req *chatpb.E2EEKeyGroupP
 	} else if req.AuditKeyVersion != version {
 		return nil, eerrs.ErrKeyVersionStale
 	}
-	// The audit copy must really be a group key sealed to the audit key (and, once clients
-	// send a commitment, the same key as the members' copies).
+	// The audit copy must really be a group key sealed to the audit key, and the same key the
+	// commitment (so the members' copies) commits to.
 	groupKey, err := o.audit.openPut(req.ConversationID, req.Version, req.AuditKeyVersion, req.AuditWrap)
 	if err != nil {
 		return nil, err
 	}
-	err = checkGroupKeyCommitment(groupKey, groupKeyPutCommitment(req))
+	err = checkGroupKeyCommitment(groupKey, req.KeyCommitment)
 	clear(groupKey)
 	if err != nil {
 		return nil, err
@@ -448,14 +448,9 @@ func (o *chatSvr) notifyGroupKey(ctx context.Context, conversationID string, ver
 	}()
 }
 
-// groupKeyPutCommitment is the put's key commitment (groupKeyCommitment), required by Check.
-func groupKeyPutCommitment(req *chatpb.E2EEKeyGroupPutReq) []byte {
-	return req.KeyCommitment
-}
-
 // withCommitments fills in each copy's key commitment from its version's record, so members can
-// check that their copy holds the key the audit copy holds. Versions stored before commitments
-// have none.
+// check that their copy holds the key the audit copy holds. Every stored version has one
+// (E2EEKeyGroupPut requires it).
 func (o *chatSvr) withCommitments(ctx context.Context, copies []*chatpb.E2EEGroupKeyCopy) error {
 	versions := map[string][]int64{}
 	for _, c := range copies {

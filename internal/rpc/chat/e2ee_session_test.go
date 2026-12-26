@@ -10,36 +10,36 @@ import (
 
 	constantpb "github.com/openimsdk/protocol/constant"
 	"go.mongodb.org/mongo-driver/mongo"
+	"google.golang.org/grpc"
 
 	"github.com/openimsdk/chat/pkg/common/constant"
-	"github.com/openimsdk/chat/pkg/common/db/cache"
 	"github.com/openimsdk/chat/pkg/common/db/database"
 	chatdb "github.com/openimsdk/chat/pkg/common/db/table/chat"
+	adminpb "github.com/openimsdk/chat/pkg/protocol/admin"
 	chatpb "github.com/openimsdk/chat/pkg/protocol/chat"
+	chatClient "github.com/openimsdk/chat/pkg/rpclient/chat"
 )
 
+// sessionTokens is admin-rpc's token states, the only place they are written.
 type sessionTokens struct {
-	cache.TokenInterface
+	adminpb.AdminClient
 	states map[string]int32
 }
 
-func (t *sessionTokens) AddTokenFlag(_ context.Context, _ string, token string, flag int) error {
-	t.states[token] = int32(flag)
-	return nil
-}
-func (t *sessionTokens) GetTokensWithoutError(context.Context, string) (map[string]int32, error) {
+func (t *sessionTokens) GetUserToken(context.Context, *adminpb.GetUserTokenReq, ...grpc.CallOption) (*adminpb.GetUserTokenResp, error) {
 	copied := map[string]int32{}
 	for token, state := range t.states {
 		copied[token] = state
 	}
-	return copied, nil
+	return &adminpb.GetUserTokenResp{TokensMap: copied}, nil
 }
-func (t *sessionTokens) ApproveToken(_ context.Context, _ string, token string, pending, normal int) (bool, error) {
-	state, ok := t.states[token]
-	if ok && state == int32(pending) {
-		t.states[token] = int32(normal)
+
+func (t *sessionTokens) ApproveToken(_ context.Context, req *adminpb.ApproveTokenReq, _ ...grpc.CallOption) (*adminpb.ApproveTokenResp, error) {
+	state, ok := t.states[req.Token]
+	if ok && state == constant.PendingChatToken {
+		t.states[req.Token] = constantpb.NormalToken
 	}
-	return ok && t.states[token] == int32(normal), nil
+	return &adminpb.ApproveTokenResp{Approved: ok && t.states[req.Token] == constantpb.NormalToken}, nil
 }
 
 type sessionStore struct {
@@ -60,14 +60,6 @@ func (s *sessionStore) FindPublicAccounts(context.Context, []string) ([]chatdb.E
 }
 func (s *sessionStore) FindDevices(context.Context, []string) ([]chatdb.E2EEDevice, error) {
 	return s.devices, nil
-}
-func (s *sessionStore) CheckActiveDevice(_ context.Context, _ string, deviceID string) error {
-	for _, device := range s.devices {
-		if device.DeviceID == deviceID && device.Status == chatdb.E2EEDeviceActive {
-			return nil
-		}
-	}
-	return mongo.ErrNoDocuments
 }
 
 type sessionChatDatabase struct{ database.ChatDatabaseInterface }
@@ -105,7 +97,7 @@ func newSessionWorld(t *testing.T) *sessionWorld {
 		devices: []chatdb.E2EEDevice{device("phone", dsk, chatdb.E2EEDeviceActive), device("old", other, chatdb.E2EEDeviceActive+1)},
 	}
 	tokens := &sessionTokens{states: map[string]int32{"pending-token": constant.PendingChatToken}}
-	return &sessionWorld{srv: &chatSvr{e2ee: store, tokens: tokens, Database: sessionChatDatabase{}}, tokens: tokens, store: store, dsk: dsk}
+	return &sessionWorld{srv: &chatSvr{e2ee: store, Admin: chatClient.NewAdminClient(tokens), Database: sessionChatDatabase{}}, tokens: tokens, store: store, dsk: dsk}
 }
 
 func (w *sessionWorld) sign(key ed25519.PrivateKey, device, token string) []byte {
@@ -150,6 +142,9 @@ func TestE2EESessionApproveRefusesWhatThePasswordAloneCanMake(t *testing.T) {
 		},
 		"a signature for another sign-in": func(w *sessionWorld) *chatpb.E2EESessionApproveReq {
 			return &chatpb.E2EESessionApproveReq{Token: "pending-token", DeviceID: "phone", Signature: w.sign(w.dsk, "phone", "other-token")}
+		},
+		"a device that is not registered": func(w *sessionWorld) *chatpb.E2EESessionApproveReq {
+			return &chatpb.E2EESessionApproveReq{Token: "pending-token", DeviceID: "tablet", Signature: w.sign(w.dsk, "tablet", "pending-token")}
 		},
 		"a device that is not active": func(w *sessionWorld) *chatpb.E2EESessionApproveReq {
 			old := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{3}, 32))

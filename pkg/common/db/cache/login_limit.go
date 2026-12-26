@@ -2,11 +2,15 @@ package cache
 
 import (
 	"context"
-	"sync"
+	"strconv"
 	"time"
 
 	"github.com/openimsdk/tools/errs"
+	"github.com/openimsdk/tools/log"
 	"github.com/redis/go-redis/v9"
+
+	"github.com/openimsdk/chat/pkg/common/config"
+	"github.com/openimsdk/chat/pkg/eerrs"
 )
 
 // Password sign-in failures are counted in Redis per account and per client IP. After
@@ -29,16 +33,16 @@ var (
 	DefaultIPLoginPolicy      = LoginPolicy{MaxFails: 30, BaseLock: time.Minute, MaxLock: time.Hour, Window: 24 * time.Hour}
 )
 
-// LoginPolicies builds the account and IP policies from configured numbers (seconds); zeros
-// take the defaults.
-func LoginPolicies(accountMaxFails, ipMaxFails, baseLockSeconds, maxLockSeconds, windowSeconds int) (account, ip LoginPolicy) {
+// LoginPolicies builds the account and IP policies from the configuration; zeros take the
+// defaults.
+func LoginPolicies(c config.LoginLimit) (account, ip LoginPolicy) {
 	shared := LoginPolicy{
-		BaseLock: time.Duration(baseLockSeconds) * time.Second,
-		MaxLock:  time.Duration(maxLockSeconds) * time.Second,
-		Window:   time.Duration(windowSeconds) * time.Second,
+		BaseLock: time.Duration(c.BaseLockSeconds) * time.Second,
+		MaxLock:  time.Duration(c.MaxLockSeconds) * time.Second,
+		Window:   time.Duration(c.WindowSeconds) * time.Second,
 	}
 	account, ip = shared, shared
-	account.MaxFails, ip.MaxFails = accountMaxFails, ipMaxFails
+	account.MaxFails, ip.MaxFails = c.AccountMaxFails, c.IPMaxFails
 	return account.WithDefaults(DefaultAccountLoginPolicy), ip.WithDefaults(DefaultIPLoginPolicy)
 }
 
@@ -99,41 +103,19 @@ type redisLoginLimiter struct {
 	scope   string
 	account LoginPolicy
 	ip      LoginPolicy
-	connect func(context.Context) (redis.UniversalClient, error)
-
-	mu        sync.Mutex
-	rdb       redis.UniversalClient
-	lastTry   time.Time
-	retryWait time.Duration
+	redis   *SharedRedis
 }
 
-// NewLoginLimiter counts failures under scope ("user", "admin") in rdb.
-func NewLoginLimiter(rdb redis.UniversalClient, scope string, account, ip LoginPolicy) LoginLimiter {
-	return &redisLoginLimiter{scope: scope, account: account.WithDefaults(DefaultAccountLoginPolicy), ip: ip.WithDefaults(DefaultIPLoginPolicy), rdb: rdb}
+// NewLoginLimiter counts failures under scope ("user", "admin") in the shared Redis.
+func NewLoginLimiter(rdb *SharedRedis, scope string, account, ip LoginPolicy) LoginLimiter {
+	return &redisLoginLimiter{scope: scope, account: account.WithDefaults(DefaultAccountLoginPolicy), ip: ip.WithDefaults(DefaultIPLoginPolicy), redis: rdb}
 }
 
-// ConnectLoginLimiter connects to Redis on first use, and again at most every retry while
-// it is unreachable.
-func ConnectLoginLimiter(connect func(context.Context) (redis.UniversalClient, error), retry time.Duration, scope string, account, ip LoginPolicy) LoginLimiter {
-	return &redisLoginLimiter{scope: scope, account: account.WithDefaults(DefaultAccountLoginPolicy), ip: ip.WithDefaults(DefaultIPLoginPolicy), connect: connect, retryWait: retry}
-}
-
-func (l *redisLoginLimiter) client(ctx context.Context) (redis.UniversalClient, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.rdb != nil {
-		return l.rdb, nil
+func (l *redisLoginLimiter) client(context.Context) (redis.UniversalClient, error) {
+	if rdb := l.redis.Client(); rdb != nil {
+		return rdb, nil
 	}
-	if l.connect == nil || time.Since(l.lastTry) < l.retryWait {
-		return nil, errs.New("login limit Redis unavailable")
-	}
-	l.lastTry = time.Now()
-	rdb, err := l.connect(ctx)
-	if err != nil {
-		return nil, errs.WrapMsg(err, "login limit Redis unavailable")
-	}
-	l.rdb = rdb
-	return rdb, nil
+	return nil, errs.New("login limit Redis unavailable")
 }
 
 func (l *redisLoginLimiter) failKey(kind, id string) string {
@@ -219,4 +201,51 @@ func (l *redisLoginLimiter) keys(account, ip string) []loginKey {
 		keys = append(keys, loginKey{"ip", ip, l.ip})
 	}
 	return keys
+}
+
+// Sign-in uses these three around a password comparison. account is what the limit counts per
+// account (a user ID, an admin account name) and may be empty when the account is unknown;
+// ip may be empty when there is no client address (a password change).
+
+// LoginLocked refuses before any password is compared while the account or IP is locked, so
+// guessing during a lock learns nothing, not even with the right password.
+func LoginLocked(ctx context.Context, limiter LoginLimiter, account, ip string) error {
+	wait, err := limiter.Locked(ctx, account, ip)
+	if err != nil {
+		return err
+	}
+	if wait > 0 {
+		return loginLockedError(wait)
+	}
+	return nil
+}
+
+// LoginFailed counts a wrong password (or an unknown account) and returns wrong, or the lock
+// it started.
+func LoginFailed(ctx context.Context, limiter LoginLimiter, account, ip string, wrong error) error {
+	wait, err := limiter.Fail(ctx, account, ip)
+	if err != nil {
+		return err
+	}
+	if wait > 0 {
+		log.ZWarn(ctx, "password sign-in locked after repeated failures", nil, "account", account, "ip", ip, "lock", wait)
+		return loginLockedError(wait)
+	}
+	return wrong
+}
+
+// LoginSucceeded clears the account's failures; a failure to clear them is only logged.
+func LoginSucceeded(ctx context.Context, limiter LoginLimiter, account string) {
+	if err := limiter.Succeed(ctx, account); err != nil {
+		log.ZWarn(ctx, "clear password failures", err, "account", account)
+	}
+}
+
+// loginLockedError is ErrLoginLocked with the whole seconds to wait as errDlt.
+func loginLockedError(wait time.Duration) error {
+	seconds := int64((wait + time.Second - 1) / time.Second)
+	if seconds < 1 {
+		seconds = 1
+	}
+	return eerrs.ErrLoginLocked.WrapMsg(strconv.FormatInt(seconds, 10))
 }

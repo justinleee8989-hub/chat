@@ -29,6 +29,9 @@ func (x *ParseTokenReq) String() string {
 func (x *GetUserTokenResp) String() string {
     return protoimpl.X.MessageStringOf(x)
 }
+func (x *ApproveTokenReq) String() string {
+    return protoimpl.X.MessageStringOf(x)
+}
 func (x *OtherSample) String() string {
     return protoimpl.X.MessageStringOf(x)
 }
@@ -129,7 +132,7 @@ func TestProtocolGenerationFailsClosedAndKeepsE2EEFormattingSafe(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if strings.Count(string(authGenerated), "return x.tokenLogString()") != 3 || strings.Count(string(authGenerated), "return protoimpl.X.MessageStringOf(x)") != 1 {
+			if strings.Count(string(authGenerated), "return x.tokenLogString()") != 4 || strings.Count(string(authGenerated), "return protoimpl.X.MessageStringOf(x)") != 1 {
 				t.Fatal("token redaction was missing or changed unrelated admin messages")
 			}
 		})

@@ -49,7 +49,7 @@ END { if (failed || count == 0) exit 1 }
 # Authentication runs before the E2EE handler boundary. Token strings and map
 # keys must not reach shared RPC loggers in either log simplification mode.
 awk '
-/^func \(x \*(CreateTokenResp|ParseTokenReq|GetUserTokenResp)\) String\(\) string \{$/ {
+/^func \(x \*(CreateTokenResp|ParseTokenReq|GetUserTokenResp|ApproveTokenReq)\) String\(\) string \{$/ {
     name=$3
     gsub(/[()*]/, "", name)
     seen[name]++
@@ -60,7 +60,7 @@ awk '
 }
 { print }
 END {
-    if (failed || seen["CreateTokenResp"] != 1 || seen["ParseTokenReq"] != 1 || seen["GetUserTokenResp"] != 1) exit 1
+    if (failed || seen["CreateTokenResp"] != 1 || seen["ParseTokenReq"] != 1 || seen["GetUserTokenResp"] != 1 || seen["ApproveTokenReq"] != 1) exit 1
 }
 ' admin/admin.pb.go > admin/admin.pb.go.tmp
 mv admin/admin.pb.go.tmp admin/admin.pb.go

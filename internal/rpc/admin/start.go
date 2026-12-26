@@ -55,9 +55,8 @@ func Start(ctx context.Context, config *Config, client discovery.SvcDiscoveryReg
 		return err
 	}
 	var srv adminServer
-	limits := config.RpcConfig.LoginLimit
-	accountPolicy, ipPolicy := cache.LoginPolicies(limits.AccountMaxFails, limits.IPMaxFails, limits.BaseLockSeconds, limits.MaxLockSeconds, limits.WindowSeconds)
-	srv.loginLimit = cache.NewLoginLimiter(rdb, "admin", accountPolicy, ipPolicy)
+	accountPolicy, ipPolicy := cache.LoginPolicies(config.RpcConfig.LoginLimit)
+	srv.loginLimit = cache.NewLoginLimiter(cache.FixedRedis(rdb), "admin", accountPolicy, ipPolicy)
 	srv.Database, err = database.NewAdminDatabase(mgocli, rdb)
 	if err != nil {
 		return err

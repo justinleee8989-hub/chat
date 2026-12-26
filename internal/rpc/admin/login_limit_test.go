@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/openimsdk/tools/errs"
+	"go.mongodb.org/mongo-driver/mongo"
 
+	"github.com/openimsdk/chat/pkg/common/config"
 	"github.com/openimsdk/chat/pkg/common/db/cache"
 	"github.com/openimsdk/chat/pkg/common/db/database"
 	admindb "github.com/openimsdk/chat/pkg/common/db/table/admin"
@@ -15,30 +17,52 @@ import (
 	adminpb "github.com/openimsdk/chat/pkg/protocol/admin"
 )
 
+// countingLimiter applies a cache.LoginPolicy per account and per IP in memory.
 type countingLimiter struct {
-	policy cache.LoginPolicy
-	fails  map[string]int64
-	locked map[string]bool
+	account, ip cache.LoginPolicy
+	fails       map[string]int64
+	locked      map[string]bool
 }
 
-func (c *countingLimiter) Locked(_ context.Context, account, _ string) (time.Duration, error) {
-	if c.locked[account] {
-		return time.Minute, nil
+func newCountingLimiter() *countingLimiter {
+	account, ip := cache.LoginPolicies(config.LoginLimit{})
+	return &countingLimiter{account: account, ip: ip, fails: map[string]int64{}, locked: map[string]bool{}}
+}
+
+func (c *countingLimiter) keys(account, ip string) map[string]cache.LoginPolicy {
+	keys := map[string]cache.LoginPolicy{}
+	if account != "" {
+		keys["a:"+account] = c.account
+	}
+	if ip != "" {
+		keys["i:"+ip] = c.ip
+	}
+	return keys
+}
+
+func (c *countingLimiter) Locked(_ context.Context, account, ip string) (time.Duration, error) {
+	for key := range c.keys(account, ip) {
+		if c.locked[key] {
+			return time.Minute, nil
+		}
 	}
 	return 0, nil
 }
 
-func (c *countingLimiter) Fail(_ context.Context, account, _ string) (time.Duration, error) {
-	c.fails[account]++
-	lock := c.policy.LockFor(c.fails[account])
-	if lock > 0 {
-		c.locked[account] = true
+func (c *countingLimiter) Fail(_ context.Context, account, ip string) (time.Duration, error) {
+	var longest time.Duration
+	for key, policy := range c.keys(account, ip) {
+		c.fails[key]++
+		if lock := policy.LockFor(c.fails[key]); lock > 0 {
+			c.locked[key] = true
+			longest = max(longest, lock)
+		}
 	}
-	return lock, nil
+	return longest, nil
 }
 
 func (c *countingLimiter) Succeed(_ context.Context, account string) error {
-	delete(c.fails, account)
+	delete(c.fails, "a:"+account)
 	return nil
 }
 
@@ -46,27 +70,49 @@ type adminLoginDatabase struct {
 	database.AdminDatabaseInterface
 }
 
-func (adminLoginDatabase) GetAdmin(context.Context, string) (*admindb.Admin, error) {
+func (adminLoginDatabase) GetAdmin(_ context.Context, account string) (*admindb.Admin, error) {
+	if account != "root" {
+		return nil, mongo.ErrNoDocuments
+	}
 	return &admindb.Admin{Account: "root", UserID: "im-admin", Password: "right"}, nil
 }
 
+func lockedCode(err error) bool {
+	var code errs.CodeError
+	return errors.As(err, &code) && code.Code() == eerrs.ErrLoginLocked.Code()
+}
+
 func TestAdminLoginLocksAfterRepeatedWrongPasswords(t *testing.T) {
-	account, _ := cache.LoginPolicies(0, 0, 0, 0, 0)
-	limiter := &countingLimiter{policy: account, fails: map[string]int64{}, locked: map[string]bool{}}
+	limiter := newCountingLimiter()
 	srv := &adminServer{Database: adminLoginDatabase{}, loginLimit: limiter}
 	var err error
-	for i := 0; i < account.MaxFails; i++ {
-		_, err = srv.Login(context.Background(), &adminpb.LoginReq{Account: "root", Password: "wrong"})
+	for i := 0; i < limiter.account.MaxFails; i++ {
+		_, err = srv.Login(context.Background(), &adminpb.LoginReq{Account: "root", Password: "wrong", Ip: "10.0.0.1"})
 	}
-	var code errs.CodeError
-	if !errors.As(err, &code) || code.Code() != eerrs.ErrLoginLocked.Code() {
-		t.Fatalf("after %d wrong passwords: %v; want LoginLocked", account.MaxFails, err)
+	if !lockedCode(err) {
+		t.Fatalf("after %d wrong passwords: %v; want LoginLocked", limiter.account.MaxFails, err)
 	}
-	if limiter.fails["root"] != int64(account.MaxFails) {
+	if limiter.fails["a:root"] != int64(limiter.account.MaxFails) {
 		t.Fatalf("failures counted under %v; want the admin account name", limiter.fails)
 	}
-	_, err = srv.Login(context.Background(), &adminpb.LoginReq{Account: "root", Password: "right"})
-	if !errors.As(err, &code) || code.Code() != eerrs.ErrLoginLocked.Code() {
+	// Locked: even the right password, from another address, is refused.
+	_, err = srv.Login(context.Background(), &adminpb.LoginReq{Account: "root", Password: "right", Ip: "10.0.0.2"})
+	if !lockedCode(err) {
 		t.Fatalf("right password while locked: %v", err)
+	}
+}
+
+func TestAdminLoginLocksIPGuessingAccounts(t *testing.T) {
+	limiter := newCountingLimiter()
+	srv := &adminServer{Database: adminLoginDatabase{}, loginLimit: limiter}
+	var err error
+	for i := 0; i < limiter.ip.MaxFails; i++ {
+		_, err = srv.Login(context.Background(), &adminpb.LoginReq{Account: "nobody", Password: "guess", Ip: "10.9.9.9"})
+	}
+	if !lockedCode(err) {
+		t.Fatalf("after %d unknown-account tries: %v; want LoginLocked", limiter.ip.MaxFails, err)
+	}
+	if _, err := srv.Login(context.Background(), &adminpb.LoginReq{Account: "root", Password: "right", Ip: "10.9.9.9"}); !lockedCode(err) {
+		t.Fatalf("locked IP signed in: %v", err)
 	}
 }

@@ -9,6 +9,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
+
+	"github.com/openimsdk/chat/pkg/common/config"
 )
 
 func TestLoginPolicyLockEscalatesAndCaps(t *testing.T) {
@@ -26,23 +28,25 @@ func TestLoginPolicyLockEscalatesAndCaps(t *testing.T) {
 }
 
 func TestLoginPoliciesDefaultsAndOverrides(t *testing.T) {
-	account, ip := LoginPolicies(0, 0, 0, 0, 0)
+	account, ip := LoginPolicies(config.LoginLimit{})
 	if account != DefaultAccountLoginPolicy || ip != DefaultIPLoginPolicy {
 		t.Fatalf("defaults: %+v %+v", account, ip)
 	}
 	if ip.MaxFails <= account.MaxFails {
 		t.Fatal("the IP limit should be looser than the account limit")
 	}
-	account, _ = LoginPolicies(3, 0, 10, 5, 0)
+	account, _ = LoginPolicies(config.LoginLimit{AccountMaxFails: 3, BaseLockSeconds: 10, MaxLockSeconds: 5})
 	if account.MaxFails != 3 || account.BaseLock != 10*time.Second || account.MaxLock != 10*time.Second {
 		t.Fatalf("overrides: %+v", account)
 	}
 }
 
 func TestLoginLimiterWithoutRedisFailsClosed(t *testing.T) {
-	limiter := ConnectLoginLimiter(func(context.Context) (redis.UniversalClient, error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	limiter := NewLoginLimiter(ConnectRedis(ctx, func(context.Context) (redis.UniversalClient, error) {
 		return nil, os.ErrNotExist
-	}, time.Hour, "user", LoginPolicy{}, LoginPolicy{})
+	}, time.Hour), "user", LoginPolicy{}, LoginPolicy{})
 	if _, err := limiter.Locked(context.Background(), "a", "1.2.3.4"); err == nil {
 		t.Fatal("Locked without Redis did not fail")
 	}
@@ -64,7 +68,7 @@ func TestLoginLimiterRedis(t *testing.T) {
 	t.Cleanup(func() { _ = rdb.Close() })
 	ctx := context.Background()
 	scope := "test-" + uuid.NewString()
-	limiter := NewLoginLimiter(rdb, scope, LoginPolicy{MaxFails: 2, BaseLock: time.Minute}, LoginPolicy{MaxFails: 3, BaseLock: time.Minute})
+	limiter := NewLoginLimiter(FixedRedis(rdb), scope, LoginPolicy{MaxFails: 2, BaseLock: time.Minute}, LoginPolicy{MaxFails: 3, BaseLock: time.Minute})
 	if lock, err := limiter.Fail(ctx, "acc", "ip"); err != nil || lock != 0 {
 		t.Fatalf("first failure: %v %v", lock, err)
 	}

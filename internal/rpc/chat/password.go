@@ -21,6 +21,7 @@ import (
 	"github.com/openimsdk/tools/errs"
 
 	"github.com/openimsdk/chat/pkg/common/constant"
+	"github.com/openimsdk/chat/pkg/common/db/cache"
 	"github.com/openimsdk/chat/pkg/common/mctx"
 	"github.com/openimsdk/chat/pkg/protocol/chat"
 )
@@ -98,11 +99,11 @@ func (o *chatSvr) ChangePassword(ctx context.Context, req *chat.ChangePasswordRe
 	}
 	if userType != constant.AdminUser {
 		// The current password counts against the same limit as sign-in.
-		if err := loginLocked(ctx, o.loginLimit, req.UserID, ""); err != nil {
+		if err := cache.LoginLocked(ctx, o.loginLimit, req.UserID, ""); err != nil {
 			return nil, err
 		}
 		if user.Password != req.CurrentPassword {
-			return nil, loginFailed(ctx, o.loginLimit, req.UserID, "", eerrs.ErrPassword.WrapMsg("current password is wrong"))
+			return nil, cache.LoginFailed(ctx, o.loginLimit, req.UserID, "", eerrs.ErrPassword.WrapMsg("current password is wrong"))
 		}
 	}
 	if user.Password != req.NewPassword {

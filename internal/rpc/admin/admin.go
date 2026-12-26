@@ -25,6 +25,7 @@ import (
 	"github.com/openimsdk/tools/utils/datautil"
 
 	"github.com/openimsdk/chat/pkg/common/constant"
+	"github.com/openimsdk/chat/pkg/common/db/cache"
 	"github.com/openimsdk/chat/pkg/common/db/dbutil"
 	admindb "github.com/openimsdk/chat/pkg/common/db/table/admin"
 	"github.com/openimsdk/chat/pkg/common/mctx"
@@ -172,22 +173,28 @@ func (o *adminServer) AdminUpdateInfo(ctx context.Context, req *admin.AdminUpdat
 	return resp, nil
 }
 
+// Login limits wrong passwords per admin account and per client address, like user sign-in
+// (cache.LoginLimiter, scope "admin").
 func (o *adminServer) Login(ctx context.Context, req *admin.LoginReq) (*admin.LoginResp, error) {
+	if err := cache.LoginLocked(ctx, o.loginLimit, "", req.Ip); err != nil {
+		return nil, err
+	}
 	a, err := o.Database.GetAdmin(ctx, req.Account)
 	if err != nil {
 		if dbutil.IsDBNotFound(err) {
-			return nil, eerrs.ErrAccountNotFound.Wrap()
+			// Guessing accounts from one address counts against that address.
+			return nil, cache.LoginFailed(ctx, o.loginLimit, "", req.Ip, eerrs.ErrAccountNotFound.Wrap())
 		}
 		return nil, err
 	}
 	// Admin accounts may share one user ID, so the account name is what is counted.
-	if err := o.loginLocked(ctx, a.Account); err != nil {
+	if err := cache.LoginLocked(ctx, o.loginLimit, a.Account, req.Ip); err != nil {
 		return nil, err
 	}
 	if a.Password != req.Password {
-		return nil, o.loginFailed(ctx, a.Account)
+		return nil, cache.LoginFailed(ctx, o.loginLimit, a.Account, req.Ip, eerrs.ErrPassword.Wrap())
 	}
-	o.loginSucceeded(ctx, a.Account)
+	cache.LoginSucceeded(ctx, o.loginLimit, a.Account)
 	adminToken, err := o.CreateToken(ctx, &admin.CreateTokenReq{UserID: a.UserID, UserType: constant.AdminUser})
 	if err != nil {
 		return nil, err

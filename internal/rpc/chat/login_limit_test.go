@@ -6,10 +6,12 @@ import (
 	"testing"
 	"time"
 
+	constantpb "github.com/openimsdk/protocol/constant"
 	"github.com/openimsdk/tools/errs"
 	"go.mongodb.org/mongo-driver/mongo"
 	"google.golang.org/grpc"
 
+	"github.com/openimsdk/chat/pkg/common/config"
 	"github.com/openimsdk/chat/pkg/common/constant"
 	"github.com/openimsdk/chat/pkg/common/db/cache"
 	"github.com/openimsdk/chat/pkg/common/db/database"
@@ -29,7 +31,7 @@ type memoryLoginLimiter struct {
 }
 
 func newMemoryLoginLimiter() *memoryLoginLimiter {
-	account, ip := cache.LoginPolicies(0, 0, 0, 0, 0)
+	account, ip := cache.LoginPolicies(config.LoginLimit{})
 	return &memoryLoginLimiter{account: account, ip: ip, fails: map[string]int64{}, lockedUntil: map[string]time.Time{}, now: time.Unix(1000, 0)}
 }
 
@@ -99,20 +101,46 @@ func (d *loginDatabase) LoginRecord(context.Context, *chatdb.UserLoginRecord, *s
 	return nil
 }
 
-type loginAdmin struct{ adminpb.AdminClient }
+type loginAdmin struct {
+	adminpb.AdminClient
+	created []*adminpb.CreateTokenReq
+}
 
-func (loginAdmin) CheckLoginForbidden(context.Context, *adminpb.CheckLoginForbiddenReq, ...grpc.CallOption) (*adminpb.CheckLoginForbiddenResp, error) {
+func (*loginAdmin) CheckLoginForbidden(context.Context, *adminpb.CheckLoginForbiddenReq, ...grpc.CallOption) (*adminpb.CheckLoginForbiddenResp, error) {
 	return &adminpb.CheckLoginForbiddenResp{}, nil
 }
 
-func (loginAdmin) CreateToken(context.Context, *adminpb.CreateTokenReq, ...grpc.CallOption) (*adminpb.CreateTokenResp, error) {
+func (a *loginAdmin) CreateToken(_ context.Context, req *adminpb.CreateTokenReq, _ ...grpc.CallOption) (*adminpb.CreateTokenResp, error) {
+	a.created = append(a.created, req)
 	return &adminpb.CreateTokenResp{Token: "t"}, nil
 }
 
 func loginService() (*chatSvr, *loginDatabase, *memoryLoginLimiter) {
 	db := &loginDatabase{}
 	limiter := newMemoryLoginLimiter()
-	return &chatSvr{Database: db, Admin: chatClient.NewAdminClient(loginAdmin{}), loginLimit: limiter, e2ee: &sessionStore{}}, db, limiter
+	return &chatSvr{Database: db, Admin: chatClient.NewAdminClient(&loginAdmin{}), loginLimit: limiter, e2ee: &sessionStore{}}, db, limiter
+}
+
+func TestLoginOfAnEncryptedAccountCreatesItsTokenPending(t *testing.T) {
+	s, _, _ := loginService()
+	admin := &loginAdmin{}
+	s.Admin = chatClient.NewAdminClient(admin)
+	s.e2ee = &sessionStore{account: chatdb.E2EEAccount{UserID: "u-alice"}}
+	resp, err := s.Login(context.Background(), &chatpb.LoginReq{Account: "alice", Password: "right"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !resp.ApprovalRequired || len(admin.created) != 1 || admin.created[0].State != constant.PendingChatToken {
+		t.Fatalf("approval=%v created=%v; want one token created pending", resp.ApprovalRequired, admin.created)
+	}
+	s.e2ee = &sessionStore{}
+	resp, err = s.Login(context.Background(), &chatpb.LoginReq{Account: "alice", Password: "right"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.ApprovalRequired || admin.created[1].State != constantpb.NormalToken {
+		t.Fatalf("account without encryption: approval=%v state=%d", resp.ApprovalRequired, admin.created[1].State)
+	}
 }
 
 func codeOf(err error) int {

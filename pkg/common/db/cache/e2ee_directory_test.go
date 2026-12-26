@@ -24,7 +24,7 @@ func TestDirectoryInvalidationAndExpiryRejectDelayedRefill(t *testing.T) {
 	t.Cleanup(func() { _ = rdb.Close() })
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	c := NewE2EECache(rdb)
+	c := NewE2EECache(FixedRedis(rdb))
 	owner := uuid.NewString()
 	defer rdb.Del(ctx, e2eeDirectoryKey(owner))
 	first, err := c.LoadDirectory(ctx, owner)

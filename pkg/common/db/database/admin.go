@@ -19,6 +19,7 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"time"
 
+	chatconstant "github.com/openimsdk/chat/pkg/common/constant"
 	"github.com/openimsdk/chat/pkg/common/db/cache"
 	"github.com/openimsdk/protocol/constant"
 	"github.com/openimsdk/tools/db/mongoutil"
@@ -76,8 +77,12 @@ type AdminDatabaseInterface interface {
 	DelUserLimitLogin(ctx context.Context, ms []*admindb.LimitUserLoginIP) error
 	CountLimitUserLoginIP(ctx context.Context, userID string) (uint32, error)
 	GetLimitUserLoginIP(ctx context.Context, userID string, ip string) (*admindb.LimitUserLoginIP, error)
-	CacheToken(ctx context.Context, userID string, token string, expire time.Duration) error
+	// CacheToken stores a new token in its first state (NormalToken, or PendingChatToken).
+	CacheToken(ctx context.Context, userID string, token string, expire time.Duration, state int) error
 	GetTokens(ctx context.Context, userID string) (map[string]int32, error)
+	// ApproveToken moves a pending token (PendingChatToken) to NormalToken; approved says
+	// whether it is normal now.
+	ApproveToken(ctx context.Context, userID string, token string) (approved bool, err error)
 	DeleteToken(ctx context.Context, userID string) error
 	LatestVersion(ctx context.Context, platform string) (*admindb.Application, error)
 	AddVersion(ctx context.Context, val *admindb.Application) error
@@ -350,14 +355,14 @@ func (o *AdminDatabase) GetLimitUserLoginIP(ctx context.Context, userID string, 
 	return o.limitUserLoginIP.Take(ctx, userID, ip)
 }
 
-func (o *AdminDatabase) CacheToken(ctx context.Context, userID string, token string, expire time.Duration) error {
-	isSet, err := o.cache.AddTokenFlagNXEx(ctx, userID, token, constant.NormalToken, expire)
+func (o *AdminDatabase) CacheToken(ctx context.Context, userID string, token string, expire time.Duration, state int) error {
+	isSet, err := o.cache.AddTokenFlagNXEx(ctx, userID, token, state, expire)
 	if err != nil {
 		return err
 	}
 	if !isSet {
 		// already exists, update
-		if err = o.cache.AddTokenFlag(ctx, userID, token, constant.NormalToken); err != nil {
+		if err = o.cache.AddTokenFlag(ctx, userID, token, state); err != nil {
 			return err
 		}
 	}
@@ -366,6 +371,10 @@ func (o *AdminDatabase) CacheToken(ctx context.Context, userID string, token str
 
 func (o *AdminDatabase) GetTokens(ctx context.Context, userID string) (map[string]int32, error) {
 	return o.cache.GetTokensWithoutError(ctx, userID)
+}
+
+func (o *AdminDatabase) ApproveToken(ctx context.Context, userID string, token string) (bool, error) {
+	return o.cache.ApproveToken(ctx, userID, token, chatconstant.PendingChatToken, constant.NormalToken)
 }
 
 func (o *AdminDatabase) DeleteToken(ctx context.Context, userID string) error {

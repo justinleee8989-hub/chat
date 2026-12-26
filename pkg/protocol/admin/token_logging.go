@@ -26,3 +26,11 @@ func (x *GetUserTokenResp) tokenLogString() string {
 	return "GetUserTokenResp{redacted}"
 }
 func (x *GetUserTokenResp) Format() any { return x.tokenLogString() }
+
+func (x *ApproveTokenReq) tokenLogString() string {
+	if x == nil {
+		return "ApproveTokenReq<nil>"
+	}
+	return "ApproveTokenReq{redacted}"
+}
+func (x *ApproveTokenReq) Format() any { return x.tokenLogString() }

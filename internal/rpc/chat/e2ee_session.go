@@ -40,10 +40,7 @@ func (o *chatSvr) E2EESessionApprove(ctx context.Context, req *chatpb.E2EESessio
 	if err := req.Check(); err != nil {
 		return nil, err
 	}
-	if o.tokens == nil {
-		return nil, errs.New("chat token states unavailable")
-	}
-	states, err := o.tokens.GetTokensWithoutError(ctx, userID)
+	states, err := o.Admin.TokenStates(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -56,9 +53,8 @@ func (o *chatSvr) E2EESessionApprove(ctx context.Context, req *chatpb.E2EESessio
 	case state != constant.PendingChatToken:
 		return nil, errs.ErrNoPermission.WrapMsg("sign-in cannot be approved")
 	}
-	if err := o.e2ee.CheckActiveDevice(ctx, userID, req.DeviceID); err != nil {
-		return nil, err
-	}
+	// The account snapshot first completes any interrupted account change, so the device list
+	// read after it (which also expires inactive devices) is current.
 	account, err := o.encryptionAccountSnapshot(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -69,12 +65,16 @@ func (o *chatSvr) E2EESessionApprove(ctx context.Context, req *chatpb.E2EESessio
 	}
 	var device *chatdb.E2EEDevice
 	for i := range devices {
-		if devices[i].DeviceID == req.DeviceID && devices[i].Status == chatdb.E2EEDeviceActive {
+		if devices[i].DeviceID == req.DeviceID {
 			device = &devices[i]
+			break
 		}
 	}
-	if device == nil {
-		return nil, errs.ErrNoPermission.WrapMsg("device not active")
+	switch {
+	case device == nil:
+		return nil, errs.ErrNoPermission.WrapMsg("device not available")
+	case device.Status != chatdb.E2EEDeviceActive:
+		return nil, eerrs.ErrDeviceRevoked.WrapMsg("device not active")
 	}
 	if err := chatpb.VerifyE2EEDeviceCertificate(account.SSKPublicKey, device.Certificate, userID, device.DeviceID,
 		device.DSKPublicKey, device.EncryptionPublicKey, device.CreatedAt.UnixMilli()); err != nil {
@@ -84,7 +84,7 @@ func (o *chatSvr) E2EESessionApprove(ctx context.Context, req *chatpb.E2EESessio
 		log.ZWarn(ctx, "E2EE session approval refused", eerrs.RedactE2EEError(err), "userID", userID, "deviceID", req.DeviceID)
 		return nil, err
 	}
-	approved, err := o.tokens.ApproveToken(ctx, userID, req.Token, constant.PendingChatToken, constantpb.NormalToken)
+	approved, err := o.Admin.ApproveToken(ctx, userID, req.Token)
 	if err != nil {
 		return nil, err
 	}

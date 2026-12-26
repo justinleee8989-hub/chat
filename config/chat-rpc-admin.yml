@@ -10,9 +10,10 @@ tokenPolicy:
   expire: 90
 
 secret: chat123
-# Admin sign-in limit per admin account, as loginLimit in chat-rpc-chat.yml (ipMaxFails unused).
+# Admin sign-in limit per admin account and per client IP, as loginLimit in chat-rpc-chat.yml.
 loginLimit:
   accountMaxFails: 0 # 5
+  ipMaxFails: 0 # 30
   baseLockSeconds: 0 # 60
   maxLockSeconds: 0 # 3600
   windowSeconds: 0 # 86400

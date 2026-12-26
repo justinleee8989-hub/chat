@@ -71,8 +71,8 @@ func TestGroupKeyCommitment(t *testing.T) {
 	if err := checkGroupKeyCommitment(key, commitment); err != nil {
 		t.Fatalf("matching commitment refused: %v", err)
 	}
-	if err := checkGroupKeyCommitment(key, nil); err != nil {
-		t.Fatalf("absent commitment refused: %v", err)
+	if err := checkGroupKeyCommitment(key, nil); !errors.Is(err, errs.ErrArgs) {
+		t.Fatalf("absent commitment: %v; want ErrArgs", err)
 	}
 	other := append([]byte(nil), key...)
 	other[0] ^= 1

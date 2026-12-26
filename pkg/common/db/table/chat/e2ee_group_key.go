@@ -61,8 +61,8 @@ type E2EEGroupKey struct {
 	AuditKeyVersion int64  `bson:"audit_key_version"`
 	AuditWrap       []byte `bson:"audit_wrap"`
 	// KeyCommitment is HMAC-SHA256(group key, "xim-group-key-commit-v1"), checked against the
-	// audit copy on put; empty for versions stored before it existed.
-	KeyCommitment []byte               `bson:"key_commitment,omitempty"`
+	// audit copy on put. Every version has one.
+	KeyCommitment []byte               `bson:"key_commitment"`
 	Members       []E2EEGroupKeyMember `bson:"members"`
 	CreatedAt     time.Time            `bson:"created_at"`
 }

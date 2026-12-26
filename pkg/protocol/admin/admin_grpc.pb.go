@@ -66,6 +66,7 @@ const (
 	Admin_DelClientConfig_FullMethodName          = "/openim.admin.admin/DelClientConfig"
 	Admin_GetUserToken_FullMethodName             = "/openim.admin.admin/GetUserToken"
 	Admin_InvalidateToken_FullMethodName          = "/openim.admin.admin/InvalidateToken"
+	Admin_ApproveToken_FullMethodName             = "/openim.admin.admin/ApproveToken"
 	Admin_LatestApplicationVersion_FullMethodName = "/openim.admin.admin/LatestApplicationVersion"
 	Admin_AddApplicationVersion_FullMethodName    = "/openim.admin.admin/AddApplicationVersion"
 	Admin_UpdateApplicationVersion_FullMethodName = "/openim.admin.admin/UpdateApplicationVersion"
@@ -143,6 +144,8 @@ type AdminClient interface {
 	GetUserToken(ctx context.Context, in *GetUserTokenReq, opts ...grpc.CallOption) (*GetUserTokenResp, error)
 	// invalidate token
 	InvalidateToken(ctx context.Context, in *InvalidateTokenReq, opts ...grpc.CallOption) (*InvalidateTokenResp, error)
+	// approve a pending sign-in's token
+	ApproveToken(ctx context.Context, in *ApproveTokenReq, opts ...grpc.CallOption) (*ApproveTokenResp, error)
 	LatestApplicationVersion(ctx context.Context, in *LatestApplicationVersionReq, opts ...grpc.CallOption) (*LatestApplicationVersionResp, error)
 	AddApplicationVersion(ctx context.Context, in *AddApplicationVersionReq, opts ...grpc.CallOption) (*AddApplicationVersionResp, error)
 	UpdateApplicationVersion(ctx context.Context, in *UpdateApplicationVersionReq, opts ...grpc.CallOption) (*UpdateApplicationVersionResp, error)
@@ -636,6 +639,16 @@ func (c *adminClient) InvalidateToken(ctx context.Context, in *InvalidateTokenRe
 	return out, nil
 }
 
+func (c *adminClient) ApproveToken(ctx context.Context, in *ApproveTokenReq, opts ...grpc.CallOption) (*ApproveTokenResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ApproveTokenResp)
+	err := c.cc.Invoke(ctx, Admin_ApproveToken_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *adminClient) LatestApplicationVersion(ctx context.Context, in *LatestApplicationVersionReq, opts ...grpc.CallOption) (*LatestApplicationVersionResp, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(LatestApplicationVersionResp)
@@ -819,6 +832,8 @@ type AdminServer interface {
 	GetUserToken(context.Context, *GetUserTokenReq) (*GetUserTokenResp, error)
 	// invalidate token
 	InvalidateToken(context.Context, *InvalidateTokenReq) (*InvalidateTokenResp, error)
+	// approve a pending sign-in's token
+	ApproveToken(context.Context, *ApproveTokenReq) (*ApproveTokenResp, error)
 	LatestApplicationVersion(context.Context, *LatestApplicationVersionReq) (*LatestApplicationVersionResp, error)
 	AddApplicationVersion(context.Context, *AddApplicationVersionReq) (*AddApplicationVersionResp, error)
 	UpdateApplicationVersion(context.Context, *UpdateApplicationVersionReq) (*UpdateApplicationVersionResp, error)
@@ -982,6 +997,9 @@ func (UnimplementedAdminServer) GetUserToken(context.Context, *GetUserTokenReq) 
 }
 func (UnimplementedAdminServer) InvalidateToken(context.Context, *InvalidateTokenReq) (*InvalidateTokenResp, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method InvalidateToken not implemented")
+}
+func (UnimplementedAdminServer) ApproveToken(context.Context, *ApproveTokenReq) (*ApproveTokenResp, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ApproveToken not implemented")
 }
 func (UnimplementedAdminServer) LatestApplicationVersion(context.Context, *LatestApplicationVersionReq) (*LatestApplicationVersionResp, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method LatestApplicationVersion not implemented")
@@ -1886,6 +1904,24 @@ func _Admin_InvalidateToken_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Admin_ApproveToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ApproveTokenReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServer).ApproveToken(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Admin_ApproveToken_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServer).ApproveToken(ctx, req.(*ApproveTokenReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Admin_LatestApplicationVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(LatestApplicationVersionReq)
 	if err := dec(in); err != nil {
@@ -2296,6 +2332,10 @@ var Admin_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "InvalidateToken",
 			Handler:    _Admin_InvalidateToken_Handler,
+		},
+		{
+			MethodName: "ApproveToken",
+			Handler:    _Admin_ApproveToken_Handler,
 		},
 		{
 			MethodName: "LatestApplicationVersion",

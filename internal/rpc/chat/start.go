@@ -88,20 +88,16 @@ func Start(ctx context.Context, config *Config, client discovery.SvcDiscoveryReg
 	if err != nil {
 		return err
 	}
+	// One Redis client for the E2EE limits and the sign-in limit. chat-rpc starts without Redis
+	// and connects once it is up; until then both fail closed. Token states are not here: they
+	// belong to admin-rpc (CreateToken, ApproveToken).
 	redisConfig := config.RedisConfig.Build()
-	srv.e2eeCache = cache.ConnectE2EECache(ctx, func(ctx context.Context) (redis.UniversalClient, error) {
+	rdb := cache.ConnectRedis(ctx, func(ctx context.Context) (redis.UniversalClient, error) {
 		return redisutil.NewRedisClient(ctx, redisConfig)
 	}, 5*time.Second)
-	tokenRedis, err := redisutil.NewRedisClient(ctx, redisConfig)
-	if err != nil {
-		return err
-	}
-	srv.tokens = cache.NewTokenInterface(tokenRedis)
-	limits := config.RpcConfig.LoginLimit
-	accountPolicy, ipPolicy := cache.LoginPolicies(limits.AccountMaxFails, limits.IPMaxFails, limits.BaseLockSeconds, limits.MaxLockSeconds, limits.WindowSeconds)
-	srv.loginLimit = cache.ConnectLoginLimiter(func(ctx context.Context) (redis.UniversalClient, error) {
-		return redisutil.NewRedisClient(ctx, redisConfig)
-	}, 5*time.Second, "user", accountPolicy, ipPolicy)
+	srv.e2eeCache = cache.NewE2EECache(rdb)
+	accountPolicy, ipPolicy := cache.LoginPolicies(config.RpcConfig.LoginLimit)
+	srv.loginLimit = cache.NewLoginLimiter(rdb, "user", accountPolicy, ipPolicy)
 	openIM := config.Share.OpenIM
 	srv.e2eeIM = e2eeOpenIM{api: imapi.New(openIM.ApiURL, openIM.Secret, openIM.AdminUserID), url: openIM.ApiURL, admin: openIM.AdminUserID}
 	conn, err := client.GetConn(ctx, config.Discovery.RpcService.Admin, grpc.WithTransportCredentials(insecure.NewCredentials()), mw.GrpcClient())
@@ -148,9 +144,6 @@ type chatSvr struct {
 	superCodeResets bool
 	// loginLimit locks password checks after repeated wrong passwords.
 	loginLimit cache.LoginLimiter
-	// tokens holds the chat tokens' states: a sign-in of an account with an encryption account
-	// stays pending until one of its devices approves it.
-	tokens cache.TokenInterface
 }
 
 // testDeployEnvs are the DEPLOY_ENV values that mark a test deployment.

@@ -59,6 +59,12 @@ func (o *Api) AdminLogin(c *gin.Context) {
 		apiresp.GinError(c, errs.New("openim-admin-front version too old, please use new version").Wrap())
 		return
 	}
+	ip, err := o.GetClientIP(c)
+	if err != nil {
+		apiresp.GinError(c, err)
+		return
+	}
+	req.Ip = ip // admin-rpc counts wrong passwords per address too
 	loginResp, err := o.adminClient.Login(c, req)
 	if err != nil {
 		apiresp.GinError(c, err)

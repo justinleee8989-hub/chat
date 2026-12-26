@@ -12,6 +12,9 @@ message LoginReq {
   string account = 1;
   string password = 2;
   string version = 3;
+  // ip is the client address, set by admin-api (whatever the client sent is replaced): wrong
+  // passwords are counted per address as well as per account.
+  string ip = 4;
 }
 
 message LoginResp {
@@ -368,6 +371,10 @@ message FindUserBlockInfoResp {
 message CreateTokenReq {
   string userID = 1;
   int32 userType = 32;
+  // state is the token's first state in CHAT_UID_TOKEN_STATUS: NormalToken (0), or
+  // PendingChatToken (100) for a user's sign-in that waits for approval by one of the account's
+  // devices (ApproveToken). Nothing else is accepted.
+  int32 state = 2;
 }
 
 message CreateTokenResp {
@@ -389,6 +396,18 @@ message InvalidateTokenReq {
 }
 
 message InvalidateTokenResp {}
+
+// ApproveTokenReq lets a pending sign-in (PendingChatToken) in: its token becomes NormalToken.
+message ApproveTokenReq {
+  string userID = 1;
+  string token = 2;
+}
+
+message ApproveTokenResp {
+  // approved says whether the token is normal now: false when it is gone (signed out, every
+  // token revoked) or in another state; a token that is gone is never added back.
+  bool approved = 1;
+}
 
 // ################### mini program ###################
 
@@ -713,6 +732,8 @@ service admin {
 
   // invalidate token
   rpc InvalidateToken(InvalidateTokenReq) returns (InvalidateTokenResp);
+  // approve a pending sign-in's token
+  rpc ApproveToken(ApproveTokenReq) returns (ApproveTokenResp);
 
   rpc LatestApplicationVersion(LatestApplicationVersionReq) returns (LatestApplicationVersionResp);
   rpc AddApplicationVersion(AddApplicationVersionReq) returns (AddApplicationVersionResp);

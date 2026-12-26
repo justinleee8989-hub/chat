@@ -21,6 +21,7 @@ import (
 	"github.com/openimsdk/tools/mcontext"
 
 	"github.com/openimsdk/chat/pkg/common/constant"
+	"github.com/openimsdk/chat/pkg/common/db/cache"
 	"github.com/openimsdk/chat/pkg/common/db/dbutil"
 	chatdb "github.com/openimsdk/chat/pkg/common/db/table/chat"
 	"github.com/openimsdk/chat/pkg/eerrs"
@@ -477,7 +478,7 @@ func (o *chatSvr) RegisterUser(ctx context.Context, req *chat.RegisterUserReq) (
 	}
 	var resp chat.RegisterUserResp
 	if req.AutoLogin {
-		chatToken, err := o.Admin.CreateToken(ctx, req.User.UserID, constant.NormalUser)
+		chatToken, err := o.Admin.CreateToken(ctx, req.User.UserID, constant.NormalUser, constantpb.NormalToken)
 		if err == nil {
 			resp.ChatToken = chatToken.Token
 		} else {
@@ -519,7 +520,7 @@ func (o *chatSvr) Login(ctx context.Context, req *chat.LoginReq) (*chat.LoginRes
 		return nil, errs.ErrArgs.WrapMsg("account or phone number or email must be set")
 	}
 	if req.Password != "" {
-		if err := loginLocked(ctx, o.loginLimit, "", req.Ip); err != nil {
+		if err := cache.LoginLocked(ctx, o.loginLimit, "", req.Ip); err != nil {
 			return nil, err
 		}
 	}
@@ -529,7 +530,7 @@ func (o *chatSvr) Login(ctx context.Context, req *chat.LoginReq) (*chat.LoginRes
 			notFound := eerrs.ErrAccountNotFound.WrapMsg("user unregistered")
 			if req.Password != "" {
 				// Guessing accounts from one address counts against that address.
-				return nil, loginFailed(ctx, o.loginLimit, "", req.Ip, notFound)
+				return nil, cache.LoginFailed(ctx, o.loginLimit, "", req.Ip, notFound)
 			}
 			return nil, notFound
 		}
@@ -563,7 +564,7 @@ func (o *chatSvr) Login(ctx context.Context, req *chat.LoginReq) (*chat.LoginRes
 		}
 	} else {
 		// While locked, even the right password is refused, so guessing learns nothing.
-		if err := loginLocked(ctx, o.loginLimit, credential.UserID, req.Ip); err != nil {
+		if err := cache.LoginLocked(ctx, o.loginLimit, credential.UserID, req.Ip); err != nil {
 			return nil, err
 		}
 		account, err := o.Database.TakeAccount(ctx, credential.UserID)
@@ -571,9 +572,9 @@ func (o *chatSvr) Login(ctx context.Context, req *chat.LoginReq) (*chat.LoginRes
 			return nil, err
 		}
 		if account.Password != req.Password {
-			return nil, loginFailed(ctx, o.loginLimit, credential.UserID, req.Ip, eerrs.ErrPassword.Wrap())
+			return nil, cache.LoginFailed(ctx, o.loginLimit, credential.UserID, req.Ip, eerrs.ErrPassword.Wrap())
 		}
-		loginSucceeded(ctx, o.loginLimit, credential.UserID)
+		cache.LoginSucceeded(ctx, o.loginLimit, credential.UserID)
 	}
 	twoStepCodeID, err := o.loginTwoStep(ctx, credential.UserID, req)
 	if err != nil {
@@ -593,16 +594,17 @@ func (o *chatSvr) Login(ctx context.Context, req *chat.LoginReq) (*chat.LoginRes
 		}
 		resp.DeletionCanceled = canceled
 	}
-	chatToken, err := o.Admin.CreateToken(ctx, credential.UserID, constant.NormalUser)
+	// admin-rpc creates the token pending in one write: it is never a normal token, not even for
+	// a moment, before the approval.
+	state := int32(constantpb.NormalToken)
+	if approval {
+		state = constant.PendingChatToken
+	}
+	chatToken, err := o.Admin.CreateToken(ctx, credential.UserID, constant.NormalUser, state)
 	if err != nil {
 		return nil, err
 	}
-	if approval {
-		if err := o.tokens.AddTokenFlag(ctx, credential.UserID, chatToken.Token, constant.PendingChatToken); err != nil {
-			return nil, err
-		}
-		resp.ApprovalRequired = true
-	}
+	resp.ApprovalRequired = approval
 	record := &chatdb.UserLoginRecord{
 		UserID:    credential.UserID,
 		LoginTime: time.Now(),
