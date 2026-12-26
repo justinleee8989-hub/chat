@@ -138,7 +138,7 @@ data:
       validCount: 5
       uintTime: 86400
       maxCount: 10
-      superCode: "666666"
+      superCode: "" # fixed test code; only for test deployments (DEPLOY_ENV=test)
       len: 6
       phone:
         use: ""

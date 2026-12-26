@@ -18,6 +18,9 @@ spec:
           env:
             - name: CONFIG_PATH
               value: "/config"
+            # Production. Unset also means production; a test deployment sets test, dev or local.
+            - name: DEPLOY_ENV
+              value: "prod"
             - name: CHATENV_REDIS_PASSWORD
               valueFrom:
                 secretKeyRef:

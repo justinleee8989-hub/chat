@@ -49,6 +49,10 @@ func Start(ctx context.Context, config *Config, client discovery.SvcDiscoveryReg
 	if err != nil {
 		return err
 	}
+	production := productionEnv()
+	if err := checkSuperCodeAllowed(production, phoneMode, mailMode); err != nil {
+		return err
+	}
 	mgocli, err := mongoutil.NewMongoDB(ctx, config.MongodbConfig.Build())
 	if err != nil {
 		return err
@@ -110,9 +114,9 @@ func Start(ctx context.Context, config *Config, client discovery.SvcDiscoveryReg
 	}
 	srv.Livekit = rtc.NewLiveKit(config.RpcConfig.LiveKit.Key, config.RpcConfig.LiveKit.Secret, config.RpcConfig.LiveKit.URL)
 	srv.AllowRegister = config.RpcConfig.AllowRegister
-	srv.superCodeResets = !productionEnv()
+	srv.superCodeResets = !production
 	if srv.superCodeResets && (mailMode == constant.VerifySuperCode || phoneMode == constant.VerifySuperCode) {
-		log.ZWarn(ctx, "DEPLOY_ENV is not prod: the super code also resets encryption accounts", nil, "DEPLOY_ENV", os.Getenv("DEPLOY_ENV"))
+		log.ZWarn(ctx, "test deployment (DEPLOY_ENV): the super code signs in and also resets encryption accounts", nil, "DEPLOY_ENV", os.Getenv("DEPLOY_ENV"))
 	}
 	chat.RegisterChatServer(server, &srv)
 	return nil
@@ -141,12 +145,25 @@ type chatSvr struct {
 	loginLimit cache.LoginLimiter
 }
 
-// productionEnv: DEPLOY_ENV=prod (or production) marks the production deployment, where an encryption
-// reset needs a code really sent to the account. Any other deployment, DEPLOY_ENV unset included, is a
-// test one (2026-12-16).
+// testDeployEnvs are the DEPLOY_ENV values that mark a test deployment.
+var testDeployEnvs = map[string]bool{"test": true, "testing": true, "dev": true, "development": true, "local": true, "qa": true, "staging": true}
+
+// productionEnv says whether this is the production deployment. Only an explicit test value of
+// DEPLOY_ENV (testDeployEnvs) makes a test deployment; anything else, DEPLOY_ENV unset or
+// misspelt included, is production, so forgetting the variable never opens the super code
+// (2026-12-26; before, unset meant test).
 func productionEnv() bool {
 	env := strings.ToLower(strings.TrimSpace(os.Getenv("DEPLOY_ENV")))
-	return env == "prod" || env == "production"
+	return !testDeployEnvs[env]
+}
+
+// checkSuperCodeAllowed refuses to start production with a fixed verification code: it would
+// let anyone sign in to any account by code.
+func checkSuperCodeAllowed(production bool, phoneMode, mailMode string) error {
+	if production && (phoneMode == constant.VerifySuperCode || mailMode == constant.VerifySuperCode) {
+		return errs.New("verifyCode superCode mode is only for test deployments: set DEPLOY_ENV=test (or dev, local) on this chat-rpc, or use real codes")
+	}
+	return nil
 }
 
 func (o *chatSvr) WithAdminUser(ctx context.Context) context.Context {

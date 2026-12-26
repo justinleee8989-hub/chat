@@ -294,11 +294,26 @@ func TestAccountResetTakesTheSuperCodeOnlyOutsideProduction(t *testing.T) {
 }
 
 func TestProductionEnv(t *testing.T) {
-	for env, want := range map[string]bool{"": false, "test": false, "dev": false, "prod": true, " PROD ": true, "production": true} {
+	for env, want := range map[string]bool{"": true, "test": false, " TEST ": false, "dev": false, "local": false, "staging": false, "prod": true, " PROD ": true, "production": true, "tset": true} {
 		t.Setenv("DEPLOY_ENV", env)
 		if productionEnv() != want {
 			t.Fatal(env)
 		}
+	}
+}
+
+func TestSuperCodeModeOnlyStartsInTestDeployments(t *testing.T) {
+	if err := checkSuperCodeAllowed(true, constant.VerifySuperCode, ""); err == nil {
+		t.Fatal("production started with a phone super code")
+	}
+	if err := checkSuperCodeAllowed(true, "", constant.VerifySuperCode); err == nil {
+		t.Fatal("production started with a mail super code")
+	}
+	if err := checkSuperCodeAllowed(true, "ali", constant.VerifyMail); err != nil {
+		t.Fatalf("production with real codes: %v", err)
+	}
+	if err := checkSuperCodeAllowed(false, constant.VerifySuperCode, constant.VerifySuperCode); err != nil {
+		t.Fatalf("test deployment with super codes: %v", err)
 	}
 }
 
