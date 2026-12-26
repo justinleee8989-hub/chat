@@ -310,7 +310,7 @@ func (o *chatSvr) E2EEKeyGroupPut(ctx context.Context, req *chatpb.E2EEKeyGroupP
 	}
 	inserted, err := o.groupKeys.InsertGroupKey(ctx, chatdb.E2EEGroupKey{
 		ConversationID: req.ConversationID, Version: req.Version, CreatedBy: userID, CreatedDevice: req.DeviceID, Reason: req.Reason,
-		AuditKeyVersion: req.AuditKeyVersion, AuditWrap: req.AuditWrap, Members: members, CreatedAt: time.Now().UTC(),
+		AuditKeyVersion: req.AuditKeyVersion, AuditWrap: req.AuditWrap, KeyCommitment: req.KeyCommitment, Members: members, CreatedAt: time.Now().UTC(),
 	})
 	if err != nil {
 		return nil, err
@@ -396,6 +396,9 @@ func (o *chatSvr) E2EEKeyGroupList(ctx context.Context, req *chatpb.E2EEKeyGroup
 		}
 		resp.Copies = append(resp.Copies, &chatpb.E2EEGroupKeyCopy{ConversationID: wrap.ConversationID, UserID: wrap.UserID, Version: wrap.Version, AekVersion: wrap.AEKVersion, Wrap: wrap.Wrap})
 	}
+	if err := o.withCommitments(ctx, resp.Copies); err != nil {
+		return nil, err
+	}
 	return resp, nil
 }
 
@@ -445,8 +448,33 @@ func (o *chatSvr) notifyGroupKey(ctx context.Context, conversationID string, ver
 	}()
 }
 
-// groupKeyPutCommitment is the put's key commitment (groupKeyCommitment), nil while the request
-// has no such field. When the field is added to E2EEKeyGroupPutReq, return it here.
-func groupKeyPutCommitment(*chatpb.E2EEKeyGroupPutReq) []byte {
+// groupKeyPutCommitment is the put's key commitment (groupKeyCommitment), required by Check.
+func groupKeyPutCommitment(req *chatpb.E2EEKeyGroupPutReq) []byte {
+	return req.KeyCommitment
+}
+
+// withCommitments fills in each copy's key commitment from its version's record, so members can
+// check that their copy holds the key the audit copy holds. Versions stored before commitments
+// have none.
+func (o *chatSvr) withCommitments(ctx context.Context, copies []*chatpb.E2EEGroupKeyCopy) error {
+	versions := map[string][]int64{}
+	for _, c := range copies {
+		versions[c.ConversationID] = append(versions[c.ConversationID], c.Version)
+	}
+	commitments := map[string]map[int64][]byte{}
+	for conversationID, list := range versions {
+		keys, err := o.groupKeys.GroupKeys(ctx, conversationID, list)
+		if err != nil {
+			return err
+		}
+		byVersion := map[int64][]byte{}
+		for _, key := range keys {
+			byVersion[key.Version] = key.KeyCommitment
+		}
+		commitments[conversationID] = byVersion
+	}
+	for _, c := range copies {
+		c.KeyCommitment = commitments[c.ConversationID][c.Version]
+	}
 	return nil
 }

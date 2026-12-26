@@ -14,7 +14,8 @@ import (
 
 // putWithAuditWrap stores version 1 for alice and bob with the given audit copy.
 func putWithAuditWrap(w *groupKeyWorld, groupKey, auditWrap []byte) error {
-	req := &chatpb.E2EEKeyGroupPutReq{DeviceID: "d-alice", ConversationID: "sg_team", Version: 1, Reason: "create", AuditKeyVersion: 1, AuditWrap: auditWrap}
+	req := &chatpb.E2EEKeyGroupPutReq{DeviceID: "d-alice", ConversationID: "sg_team", Version: 1, Reason: "create", AuditKeyVersion: 1, AuditWrap: auditWrap,
+		KeyCommitment: groupKeyCommitment(groupKey)}
 	for _, u := range []string{"alice", "bob"} {
 		req.Copies = append(req.Copies, &chatpb.E2EEGroupKeyCopy{ConversationID: "sg_team", UserID: u, Version: 1, AekVersion: 1,
 			Wrap: w.seal(w.aek[u][0].PublicKey().Bytes(), "sg_team", 1, u, 1, groupKey)})
@@ -77,5 +78,42 @@ func TestGroupKeyCommitment(t *testing.T) {
 	other[0] ^= 1
 	if err := checkGroupKeyCommitment(other, commitment); !errors.Is(err, errs.ErrArgs) {
 		t.Fatalf("commitment for another key: %v; want ErrArgs", err)
+	}
+}
+
+func TestGroupKeyPutNeedsTheCommitmentOfTheAuditKeyAndMembersGetIt(t *testing.T) {
+	w := newGroupKeyWorld(t, "alice", "bob")
+	w.enroll("alice")
+	w.enroll("bob")
+	key := randomKey(t)
+	other := randomKey(t)
+	put := func(commitment []byte) error {
+		req := &chatpb.E2EEKeyGroupPutReq{DeviceID: "d-alice", ConversationID: "sg_team", Version: 1, Reason: "create", AuditKeyVersion: 1,
+			AuditWrap: w.seal(w.audit.PublicKey().Bytes(), "sg_team", 1, "audit", 1, key), KeyCommitment: commitment}
+		for _, u := range []string{"alice", "bob"} {
+			// The members get another key than the audit copy: only the commitment ties them.
+			req.Copies = append(req.Copies, &chatpb.E2EEGroupKeyCopy{ConversationID: "sg_team", UserID: u, Version: 1, AekVersion: 1,
+				Wrap: w.seal(w.aek[u][0].PublicKey().Bytes(), "sg_team", 1, u, 1, other)})
+		}
+		_, err := w.srv.E2EEKeyGroupPut(userContext("alice"), req)
+		return err
+	}
+	if err := put(nil); !errors.Is(err, errs.ErrArgs) {
+		t.Fatalf("no commitment: %v; want ErrArgs", err)
+	}
+	if err := put(groupKeyCommitment(other)); !errors.Is(err, errs.ErrArgs) {
+		t.Fatalf("commitment to the members' key, not the audit copy's: %v; want ErrArgs", err)
+	}
+	if err := put(groupKeyCommitment(key)); err != nil {
+		t.Fatalf("commitment to the audit copy's key: %v", err)
+	}
+	// Bob's copy holds another key than the commitment: his client can tell (it checks the
+	// commitment listed with the copy).
+	resp, err := w.srv.E2EEKeyGroupList(userContext("bob"), &chatpb.E2EEKeyGroupListReq{DeviceID: "d-bob", ConversationID: "sg_team"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Copies) != 1 || hex.EncodeToString(resp.Copies[0].KeyCommitment) != hex.EncodeToString(groupKeyCommitment(key)) {
+		t.Fatalf("listed copies = %v; want bob's copy with the commitment", resp.Copies)
 	}
 }

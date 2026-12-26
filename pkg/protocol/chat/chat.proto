@@ -463,6 +463,8 @@ message E2EEGroupKeyCopy {
   int64 version = 3;
   int64 aekVersion = 4;
   bytes wrap = 5;
+  // keyCommitment of the version (E2EEKeyGroupPutReq), filled in by the server when listing.
+  bytes keyCommitment = 6;
 }
 message E2EEKeyGroupPutReq {
   string deviceID = 1;
@@ -472,6 +474,9 @@ message E2EEKeyGroupPutReq {
   int64 auditKeyVersion = 5;
   bytes auditWrap = 6;
   repeated E2EEGroupKeyCopy copies = 7;
+  // HMAC-SHA256 keyed with the group key over "xim-group-key-commit-v1": the server checks it
+  // against the key in auditWrap, members against the key in their copy.
+  bytes keyCommitment = 8;
 }
 message E2EEKeyGroupPutResp {}
 message E2EEKeyGroupAddReq {

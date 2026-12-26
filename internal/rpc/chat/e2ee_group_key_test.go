@@ -397,7 +397,7 @@ func (w *groupKeyWorld) seal(recipient []byte, conv string, version int64, who s
 // put seals groupKey for `users` at their current AEK and stores it as `version`.
 func (w *groupKeyWorld) put(actor string, version int64, reason string, groupKey []byte, users ...string) error {
 	req := &chatpb.E2EEKeyGroupPutReq{DeviceID: "d-" + actor, ConversationID: "sg_team", Version: version, Reason: reason, AuditKeyVersion: 1,
-		AuditWrap: w.seal(w.audit.PublicKey().Bytes(), "sg_team", version, "audit", 1, groupKey)}
+		AuditWrap: w.seal(w.audit.PublicKey().Bytes(), "sg_team", version, "audit", 1, groupKey), KeyCommitment: groupKeyCommitment(groupKey)}
 	for _, u := range users {
 		keys := w.aek[u]
 		aekVersion := int64(len(keys))
@@ -611,7 +611,7 @@ func TestGroupKeyPutRetryAfterPartialStore(t *testing.T) {
 	w.enroll("bob")
 	key := randomKey(t)
 	req := &chatpb.E2EEKeyGroupPutReq{DeviceID: "d-alice", ConversationID: "sg_team", Version: 1, Reason: "create", AuditKeyVersion: 1,
-		AuditWrap: w.seal(w.audit.PublicKey().Bytes(), "sg_team", 1, "audit", 1, key)}
+		AuditWrap: w.seal(w.audit.PublicKey().Bytes(), "sg_team", 1, "audit", 1, key), KeyCommitment: groupKeyCommitment(key)}
 	for _, u := range []string{"alice", "bob"} {
 		req.Copies = append(req.Copies, &chatpb.E2EEGroupKeyCopy{ConversationID: "sg_team", UserID: u, Version: 1, AekVersion: 1, Wrap: w.seal(w.aek[u][0].PublicKey().Bytes(), "sg_team", 1, u, 1, key)})
 	}

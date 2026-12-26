@@ -53,15 +53,18 @@ type E2EEGroupKeyMember struct {
 }
 
 type E2EEGroupKey struct {
-	ConversationID  string               `bson:"conversation_id"`
-	Version         int64                `bson:"version"`
-	CreatedBy       string               `bson:"created_by"`
-	CreatedDevice   string               `bson:"created_device"`
-	Reason          string               `bson:"reason"`
-	AuditKeyVersion int64                `bson:"audit_key_version"`
-	AuditWrap       []byte               `bson:"audit_wrap"`
-	Members         []E2EEGroupKeyMember `bson:"members"`
-	CreatedAt       time.Time            `bson:"created_at"`
+	ConversationID  string `bson:"conversation_id"`
+	Version         int64  `bson:"version"`
+	CreatedBy       string `bson:"created_by"`
+	CreatedDevice   string `bson:"created_device"`
+	Reason          string `bson:"reason"`
+	AuditKeyVersion int64  `bson:"audit_key_version"`
+	AuditWrap       []byte `bson:"audit_wrap"`
+	// KeyCommitment is HMAC-SHA256(group key, "xim-group-key-commit-v1"), checked against the
+	// audit copy on put; empty for versions stored before it existed.
+	KeyCommitment []byte               `bson:"key_commitment,omitempty"`
+	Members       []E2EEGroupKeyMember `bson:"members"`
+	CreatedAt     time.Time            `bson:"created_at"`
 }
 
 func (E2EEGroupKey) TableName() string { return "e2ee_group_key" }
