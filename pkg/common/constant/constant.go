@@ -21,6 +21,11 @@ const (
 
 const LogFileName = "chat.log"
 
+// PendingChatToken is a chat token's state in CHAT_UID_TOKEN_STATUS while its sign-in waits for a
+// registered device of the account to approve it (E2EESessionApprove). Only the approval routes
+// take it; every other route accepts NormalToken (0) alone. Not one of OpenIM's token states.
+const PendingChatToken = 100
+
 // block unblock.
 const (
 	BlockUser   = 1

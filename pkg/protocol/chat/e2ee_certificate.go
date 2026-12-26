@@ -11,6 +11,7 @@ import (
 const (
 	e2eeDeviceCertificateV1 = "xim/device-cert/v1\x00"
 	e2eeRevocationV1        = "xim/device-revoke/v1\x00"
+	e2eeSessionApprovalV1   = "xim/session-approve/v1\x00"
 )
 
 func appendE2EEIdentity(data []byte, domain, userID, deviceID string) []byte {
@@ -57,6 +58,29 @@ func VerifyE2EERevocation(sskPub, signature []byte, userID, deviceID string, cre
 	body = binary.BigEndian.AppendUint64(body, uint64(createdAt))
 	if !ed25519.Verify(ed25519.PublicKey(sskPub), body, signature) {
 		return errs.ErrArgs.WrapMsg("invalid revocation signature")
+	}
+	return nil
+}
+
+// E2EESessionApprovalBody is what a device signs with its DSK to approve a pending sign-in: the
+// sign-in is named by the SHA-256 of its chat token, so the signature lets in that sign-in only.
+// The client builds the same bytes (modules/xim-e2ee/src/certificate.rs).
+func E2EESessionApprovalBody(userID, deviceID string, tokenHash [32]byte) ([]byte, error) {
+	if !validE2EEID(userID) || !validE2EEID(deviceID) {
+		return nil, errs.ErrArgs.WrapMsg("invalid session approval fields")
+	}
+	return append(appendE2EEIdentity(nil, e2eeSessionApprovalV1, userID, deviceID), tokenHash[:]...), nil
+}
+
+// VerifyE2EESessionApproval checks a pending sign-in's approval against the device's DSK.
+func VerifyE2EESessionApproval(dskPub, signature []byte, userID, deviceID string, tokenHash [32]byte) error {
+	body, err := E2EESessionApprovalBody(userID, deviceID, tokenHash)
+	if err != nil {
+		return err
+	}
+	if len(dskPub) != ed25519.PublicKeySize || len(signature) != ed25519.SignatureSize ||
+		!ed25519.Verify(ed25519.PublicKey(dskPub), body, signature) {
+		return errs.ErrArgs.WrapMsg("invalid session approval signature")
 	}
 	return nil
 }

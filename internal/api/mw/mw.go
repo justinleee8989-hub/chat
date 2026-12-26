@@ -57,6 +57,12 @@ func (o *MW) parseTokenType(c *gin.Context, userType int32) (string, string, err
 }
 
 func (o *MW) isValidToken(c *gin.Context, userID string, token string) error {
+	return o.checkTokenState(c, userID, token, false)
+}
+
+// checkTokenState checks the token's state. A pending sign-in (constant.PendingChatToken) is
+// taken only where pending is true: the routes that approve it.
+func (o *MW) checkTokenState(c *gin.Context, userID string, token string, pending bool) error {
 	resp, err := o.client.GetUserToken(c, &admin.GetUserTokenReq{UserID: userID})
 	if err != nil {
 		return err
@@ -69,6 +75,10 @@ func (o *MW) isValidToken(c *gin.Context, userID string, token string) error {
 		case constantpb.NormalToken:
 		case constantpb.KickedToken:
 			return errs.ErrTokenExpired.Wrap()
+		case constant.PendingChatToken:
+			if !pending {
+				return errs.ErrNoPermission.WrapMsg("sign-in waits for approval by another device")
+			}
 		default:
 			return errs.ErrTokenUnknown.Wrap()
 		}
@@ -95,6 +105,24 @@ func (o *MW) CheckToken(c *gin.Context) {
 		return
 	}
 	o.setToken(c, userID, userType)
+}
+
+// CheckApprovalToken is CheckToken that also takes a sign-in still waiting for approval: for the
+// routes such a sign-in needs to be approved (pairing, the recovery code, an account reset,
+// registering the device, the approval itself) and nothing else.
+func (o *MW) CheckApprovalToken(c *gin.Context) {
+	userID, token, err := o.parseTokenType(c, constant.NormalUser)
+	if err != nil {
+		c.Abort()
+		apiresp.GinError(c, err)
+		return
+	}
+	if err := o.checkTokenState(c, userID, token, true); err != nil {
+		c.Abort()
+		apiresp.GinError(c, err)
+		return
+	}
+	o.setToken(c, userID, constant.NormalUser)
 }
 
 func (o *MW) CheckAdmin(c *gin.Context) {

@@ -112,7 +112,7 @@ func (loginAdmin) CreateToken(context.Context, *adminpb.CreateTokenReq, ...grpc.
 func loginService() (*chatSvr, *loginDatabase, *memoryLoginLimiter) {
 	db := &loginDatabase{}
 	limiter := newMemoryLoginLimiter()
-	return &chatSvr{Database: db, Admin: chatClient.NewAdminClient(loginAdmin{}), loginLimit: limiter}, db, limiter
+	return &chatSvr{Database: db, Admin: chatClient.NewAdminClient(loginAdmin{}), loginLimit: limiter, e2ee: &sessionStore{}}, db, limiter
 }
 
 func codeOf(err error) int {

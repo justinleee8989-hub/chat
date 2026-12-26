@@ -157,20 +157,25 @@ func SetChatRoute(router gin.IRouter, chat *Api, mw *chatmw.MW) {
 	account.POST("/password/change", mw.CheckToken, chat.ChangePassword) // Change password
 	account.POST("/im_token", mw.CheckToken, chat.IMToken)               // IM token for a login that deferred it (signs out the same platform)
 
+	// A sign-in of an account with encryption starts pending (constant.PendingChatToken): it reaches
+	// the routes it needs to be approved and nothing else, until /session/approve.
+	approval := router.Group("/e2ee", recoverE2EERequest, mw.CheckApprovalToken, limitE2EERequestBody)
+	approval.POST("/device/pair", chat.E2EEDevicePair)
+	approval.POST("/device/pair/signal", chat.E2EEDevicePairSignal) // Relay one pairing handshake message
+	approval.POST("/device/pair/inbox", chat.E2EEDevicePairInbox)   // Collect pairing replies kept for a device not on OpenIM yet
+	approval.POST("/device/find", chat.E2EEDeviceFind)              // Read public device directories
+	approval.POST("/device/register", chat.E2EEDeviceRegister)      // Register a signed device
+	approval.POST("/key/account/get", chat.E2EEKeyAccountGet)       // Read the caller's account keys and sealed secrets
+	approval.POST("/account/reset", chat.E2EEAccountReset)          // Replace lost account keys after a verification code
+	approval.POST("/session/approve", chat.E2EESessionApprove)      // A device of the account lets this sign-in in
+
 	e2ee := router.Group("/e2ee", recoverE2EERequest, mw.CheckToken, limitE2EERequestBody)
 
 	e2ee.POST("/report/submit", chat.E2EEReportSubmit)
-	e2ee.POST("/device/pair", chat.E2EEDevicePair)
-	e2ee.POST("/device/pair/signal", chat.E2EEDevicePairSignal) // Relay one pairing handshake message
-	e2ee.POST("/device/pair/inbox", chat.E2EEDevicePairInbox)   // Collect pairing replies kept for a device not on OpenIM yet
 	e2ee.POST("/device/pair/offer", chat.E2EEDevicePairOffer)   // Who sent a pairing offer: model, address, place
-	e2ee.POST("/device/find", chat.E2EEDeviceFind)              // Read public device directories
-	e2ee.POST("/device/register", chat.E2EEDeviceRegister)      // Register a signed device
 	e2ee.POST("/device/revoke", chat.E2EEDeviceRevoke)          // Record a signed device revocation
 	e2ee.POST("/key/account/set", chat.E2EEKeyAccountSet)       // Create or rotate the account encryption key
-	e2ee.POST("/key/account/get", chat.E2EEKeyAccountGet)       // Read the caller's account keys and sealed secrets
 	e2ee.POST("/key/account/public", chat.E2EEKeyAccountPublic) // Read members' current public account keys
-	e2ee.POST("/account/reset", chat.E2EEAccountReset)          // Replace lost account keys after a verification code
 	e2ee.POST("/key/group/put", chat.E2EEKeyGroupPut)           // Store a new group-key version
 	e2ee.POST("/key/group/add", chat.E2EEKeyGroupAdd)           // Give members copies of existing versions
 	e2ee.POST("/key/group/list", chat.E2EEKeyGroupList)         // Read the caller's group-key copies

@@ -28,6 +28,10 @@ type LoginResp struct {
 	UserID    string `json:"userID"`
 	// DeletionCanceled: the account was waiting to be deleted, and signing in called that off.
 	DeletionCanceled bool `json:"deletionCanceled,omitempty"`
+	// ApprovalRequired: the account has encryption. This sign-in's token only reaches the approval
+	// routes, and it has no IM token, until one of the account's devices approves it
+	// (/e2ee/session/approve).
+	ApprovalRequired bool `json:"approvalRequired,omitempty"`
 }
 
 type UpdateUserInfoResp struct{}

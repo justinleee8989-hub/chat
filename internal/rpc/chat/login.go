@@ -579,14 +579,29 @@ func (o *chatSvr) Login(ctx context.Context, req *chat.LoginReq) (*chat.LoginRes
 	if err != nil {
 		return nil, err
 	}
-	canceled, err := o.pendingDeletion(ctx, credential.UserID)
+	// An account with encryption lets a new sign-in in only once one of its devices approves it
+	// (E2EESessionApprove): until then the token reaches the approval routes alone, and a pending
+	// deletion is called off by the approval, not by a password.
+	approval, err := o.signInNeedsApproval(ctx, credential.UserID)
 	if err != nil {
 		return nil, err
 	}
-	resp.DeletionCanceled = canceled
+	if !approval {
+		canceled, err := o.pendingDeletion(ctx, credential.UserID)
+		if err != nil {
+			return nil, err
+		}
+		resp.DeletionCanceled = canceled
+	}
 	chatToken, err := o.Admin.CreateToken(ctx, credential.UserID, constant.NormalUser)
 	if err != nil {
 		return nil, err
+	}
+	if approval {
+		if err := o.tokens.AddTokenFlag(ctx, credential.UserID, chatToken.Token, constant.PendingChatToken); err != nil {
+			return nil, err
+		}
+		resp.ApprovalRequired = true
 	}
 	record := &chatdb.UserLoginRecord{
 		UserID:    credential.UserID,

@@ -47,6 +47,7 @@ const (
 	Chat_E2EEAuditReview_FullMethodName         = "/openim.chat.chat/E2EEAuditReview"
 	Chat_E2EEAuditDecrypt_FullMethodName        = "/openim.chat.chat/E2EEAuditDecrypt"
 	Chat_E2EEDeviceRegister_FullMethodName      = "/openim.chat.chat/E2EEDeviceRegister"
+	Chat_E2EESessionApprove_FullMethodName      = "/openim.chat.chat/E2EESessionApprove"
 	Chat_E2EEDeviceRevoke_FullMethodName        = "/openim.chat.chat/E2EEDeviceRevoke"
 	Chat_E2EEReportSubmit_FullMethodName        = "/openim.chat.chat/E2EEReportSubmit"
 	Chat_E2EEDeviceFind_FullMethodName          = "/openim.chat.chat/E2EEDeviceFind"
@@ -102,6 +103,7 @@ type ChatClient interface {
 	E2EEAuditReview(ctx context.Context, in *E2EEAuditReviewReq, opts ...grpc.CallOption) (*E2EEAuditReviewResp, error)
 	E2EEAuditDecrypt(ctx context.Context, in *E2EEAuditDecryptReq, opts ...grpc.CallOption) (*E2EEAuditDecryptResp, error)
 	E2EEDeviceRegister(ctx context.Context, in *E2EEDeviceRegisterReq, opts ...grpc.CallOption) (*E2EEDeviceRegisterResp, error)
+	E2EESessionApprove(ctx context.Context, in *E2EESessionApproveReq, opts ...grpc.CallOption) (*E2EESessionApproveResp, error)
 	E2EEDeviceRevoke(ctx context.Context, in *E2EEDeviceRevokeReq, opts ...grpc.CallOption) (*E2EEDeviceRevokeResp, error)
 	E2EEReportSubmit(ctx context.Context, in *E2EEReportSubmitReq, opts ...grpc.CallOption) (*E2EEReportSubmitResp, error)
 	E2EEDeviceFind(ctx context.Context, in *E2EEDeviceFindReq, opts ...grpc.CallOption) (*E2EEDeviceFindResp, error)
@@ -292,6 +294,16 @@ func (c *chatClient) E2EEDeviceRegister(ctx context.Context, in *E2EEDeviceRegis
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(E2EEDeviceRegisterResp)
 	err := c.cc.Invoke(ctx, Chat_E2EEDeviceRegister_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatClient) E2EESessionApprove(ctx context.Context, in *E2EESessionApproveReq, opts ...grpc.CallOption) (*E2EESessionApproveResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(E2EESessionApproveResp)
+	err := c.cc.Invoke(ctx, Chat_E2EESessionApprove_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -666,6 +678,7 @@ type ChatServer interface {
 	E2EEAuditReview(context.Context, *E2EEAuditReviewReq) (*E2EEAuditReviewResp, error)
 	E2EEAuditDecrypt(context.Context, *E2EEAuditDecryptReq) (*E2EEAuditDecryptResp, error)
 	E2EEDeviceRegister(context.Context, *E2EEDeviceRegisterReq) (*E2EEDeviceRegisterResp, error)
+	E2EESessionApprove(context.Context, *E2EESessionApproveReq) (*E2EESessionApproveResp, error)
 	E2EEDeviceRevoke(context.Context, *E2EEDeviceRevokeReq) (*E2EEDeviceRevokeResp, error)
 	E2EEReportSubmit(context.Context, *E2EEReportSubmitReq) (*E2EEReportSubmitResp, error)
 	E2EEDeviceFind(context.Context, *E2EEDeviceFindReq) (*E2EEDeviceFindResp, error)
@@ -763,6 +776,9 @@ func (UnimplementedChatServer) E2EEAuditDecrypt(context.Context, *E2EEAuditDecry
 }
 func (UnimplementedChatServer) E2EEDeviceRegister(context.Context, *E2EEDeviceRegisterReq) (*E2EEDeviceRegisterResp, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method E2EEDeviceRegister not implemented")
+}
+func (UnimplementedChatServer) E2EESessionApprove(context.Context, *E2EESessionApproveReq) (*E2EESessionApproveResp, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method E2EESessionApprove not implemented")
 }
 func (UnimplementedChatServer) E2EEDeviceRevoke(context.Context, *E2EEDeviceRevokeReq) (*E2EEDeviceRevokeResp, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method E2EEDeviceRevoke not implemented")
@@ -1138,6 +1154,24 @@ func _Chat_E2EEDeviceRegister_Handler(srv interface{}, ctx context.Context, dec 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(ChatServer).E2EEDeviceRegister(ctx, req.(*E2EEDeviceRegisterReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Chat_E2EESessionApprove_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(E2EESessionApproveReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServer).E2EESessionApprove(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Chat_E2EESessionApprove_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServer).E2EESessionApprove(ctx, req.(*E2EESessionApproveReq))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1834,6 +1868,10 @@ var Chat_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "E2EEDeviceRegister",
 			Handler:    _Chat_E2EEDeviceRegister_Handler,
+		},
+		{
+			MethodName: "E2EESessionApprove",
+			Handler:    _Chat_E2EESessionApprove_Handler,
 		},
 		{
 			MethodName: "E2EEDeviceRevoke",

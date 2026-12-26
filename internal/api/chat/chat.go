@@ -30,6 +30,7 @@ import (
 	"github.com/openimsdk/chat/pkg/common/imapi"
 	"github.com/openimsdk/chat/pkg/common/mctx"
 	"github.com/openimsdk/chat/pkg/common/rtcauthority"
+	"github.com/openimsdk/chat/pkg/eerrs"
 	"github.com/openimsdk/chat/pkg/protocol/admin"
 	chatpb "github.com/openimsdk/chat/pkg/protocol/chat"
 	constantpb "github.com/openimsdk/protocol/constant"
@@ -203,12 +204,13 @@ func (o *Api) Login(c *gin.Context) {
 		apiresp.GinError(c, err)
 		return
 	}
-	if deferIM {
+	// A pending sign-in never gets its IM token here, whatever it asked: only after approval.
+	if deferIM || resp.ApprovalRequired {
 		if err := o.grantIMToken(c, resp.UserID, req.Platform, resp.ChatToken); err != nil {
 			apiresp.GinError(c, err)
 			return
 		}
-		apiresp.GinSuccess(c, &apistruct.LoginResp{UserID: resp.UserID, ChatToken: resp.ChatToken, DeletionCanceled: resp.DeletionCanceled})
+		apiresp.GinSuccess(c, &apistruct.LoginResp{UserID: resp.UserID, ChatToken: resp.ChatToken, DeletionCanceled: resp.DeletionCanceled, ApprovalRequired: resp.ApprovalRequired})
 		return
 	}
 	imToken, err := o.userIMToken(c, resp.UserID, req.Platform)
@@ -435,6 +437,27 @@ func (o *Api) PageApplicationVersion(c *gin.Context) {
 
 func (o *Api) E2EEDeviceFind(c *gin.Context) {
 	e2eeCall(c, chatpb.ChatClient.E2EEDeviceFind, o.chatClient)
+}
+
+// E2EESessionApprove approves the caller's own pending sign-in: the token it names is the one
+// this request carries, never one from the body.
+func (o *Api) E2EESessionApprove(c *gin.Context) {
+	req, err := a2r.ParseRequestNotCheck[chatpb.E2EESessionApproveReq](c)
+	if err != nil {
+		apiresp.GinError(c, eerrs.RedactE2EEError(err))
+		return
+	}
+	req.Token = c.GetHeader("token")
+	if err := req.Check(); err != nil {
+		apiresp.GinError(c, eerrs.RedactE2EEError(err))
+		return
+	}
+	resp, err := o.chatClient.E2EESessionApprove(c, req)
+	if err != nil {
+		apiresp.GinError(c, eerrs.RedactE2EEError(err))
+		return
+	}
+	apiresp.GinSuccess(c, e2eeJSONResponse(resp))
 }
 
 func (o *Api) E2EEDeviceRegister(c *gin.Context) {

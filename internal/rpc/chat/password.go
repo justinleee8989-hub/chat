@@ -59,6 +59,10 @@ func (o *chatSvr) ResetPassword(ctx context.Context, req *chat.ResetPasswordReq)
 	if err != nil {
 		return nil, err
 	}
+	// As a password change does: a sign-in made with the old password ends with it.
+	if err := o.Admin.InvalidateToken(ctx, cred.UserID); err != nil {
+		return nil, err
+	}
 	return &chat.ResetPasswordResp{}, nil
 }
 
