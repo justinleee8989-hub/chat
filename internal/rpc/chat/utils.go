@@ -136,15 +136,31 @@ func (o *chatSvr) checkRegisterInfo(ctx context.Context, user *chat.RegisterUser
 	return nil
 }
 
-// redactFullInfoEmails keeps full profile email private for ordinary users while
-// retaining existing admin access.
-func redactFullInfoEmails(actor string, userType int32, users []*common.UserFullInfo) {
+// redactFullInfoForOthers leaves ordinary users only the public part of anyone else's full
+// profile: what /user/find/public would show, plus the birthday audience the API layer needs
+// to decide whether the birthday is shown. Phone number, area code, email, notification and
+// privacy settings stay with the user and admins.
+func redactFullInfoForOthers(actor string, userType int32, users []*common.UserFullInfo) {
 	if userType == constant.AdminUser {
 		return
 	}
-	for _, user := range users {
-		if user != nil && user.UserID != actor {
-			user.Email = ""
+	for i, user := range users {
+		if user == nil || user.UserID == actor {
+			continue
+		}
+		users[i] = &common.UserFullInfo{
+			UserID:           user.UserID,
+			Account:          user.Account,
+			Nickname:         user.Nickname,
+			FaceURL:          user.FaceURL,
+			Gender:           user.Gender,
+			Level:            user.Level,
+			Birth:            user.Birth,
+			BirthVisibility:  user.BirthVisibility,
+			Bio:              user.Bio,
+			AllowAddFriend:   user.AllowAddFriend,
+			AllowCall:        user.AllowCall,
+			AllowGroupInvite: user.AllowGroupInvite,
 		}
 	}
 }

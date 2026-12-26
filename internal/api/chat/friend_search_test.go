@@ -12,6 +12,7 @@ import (
 	chatconstant "github.com/openimsdk/chat/pkg/common/constant"
 	"github.com/openimsdk/chat/pkg/common/imapi"
 	chatpb "github.com/openimsdk/chat/pkg/protocol/chat"
+	"github.com/openimsdk/chat/pkg/protocol/common"
 	"google.golang.org/grpc"
 )
 
@@ -67,5 +68,18 @@ func TestSearchFriendAdminMayChooseUser(t *testing.T) {
 	asked := searchFriendAs(t, "admin-1", chatconstant.AdminUser, `{"userID":"user-2","pagination":{"pageNumber":1,"showNumber":10}}`)
 	if len(asked) != 1 || asked[0] != "user-2" {
 		t.Fatalf("admin friends lookup went to %v; want user-2", asked)
+	}
+}
+
+func TestHideOthersBirthAudience(t *testing.T) {
+	users := []*common.UserFullInfo{{UserID: "me", BirthVisibility: 2}, {UserID: "other", BirthVisibility: 1}}
+	hideOthersBirthAudience("me", false, users)
+	if users[0].BirthVisibility != 2 || users[1].BirthVisibility != 0 {
+		t.Fatalf("birth audience after trim: %+v", users)
+	}
+	users[1].BirthVisibility = 1
+	hideOthersBirthAudience("admin", true, users)
+	if users[1].BirthVisibility != 1 {
+		t.Fatal("admin lost birth audience")
 	}
 }

@@ -16,6 +16,7 @@ package chat
 
 import (
 	"context"
+	"regexp"
 
 	"github.com/openimsdk/tools/db/mongoutil"
 	"github.com/openimsdk/tools/db/pagination"
@@ -99,10 +100,10 @@ func (o *Attribute) Search(ctx context.Context, keyword string, genders []int32,
 	}
 	if keyword != "" {
 		filter["$or"] = []bson.M{
-			{"user_id": bson.M{"$regex": keyword, "$options": "i"}},
-			{"account": bson.M{"$regex": keyword, "$options": "i"}},
-			{"nickname": bson.M{"$regex": keyword, "$options": "i"}},
-			{"phone_number": bson.M{"$regex": keyword, "$options": "i"}},
+			{"user_id": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
+			{"account": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
+			{"nickname": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
+			{"phone_number": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
 		}
 	}
 	return mongoutil.FindPage[*chat.Attribute](ctx, o.coll, filter, pagination)
@@ -125,6 +126,27 @@ func (o *Attribute) Take(ctx context.Context, userID string) (*chat.Attribute, e
 }
 
 func (o *Attribute) SearchNormalUser(ctx context.Context, keyword string, forbiddenIDs []string, gender int32, pagination pagination.Pagination) (int64, []*chat.Attribute, error) {
+	return mongoutil.FindPage[*chat.Attribute](ctx, o.coll, normalUserFilter(keyword, forbiddenIDs, gender), pagination)
+}
+
+// normalUserFilter is the admin panel's fuzzy search: the keyword is matched literally
+// (never as a pattern) anywhere in the ID, account, nickname, phone number or email.
+func normalUserFilter(keyword string, forbiddenIDs []string, gender int32) bson.M {
+	filter := genderAndForbiddenFilter(forbiddenIDs, gender)
+	if keyword != "" {
+		pattern := regexp.QuoteMeta(keyword)
+		filter["$or"] = []bson.M{
+			{"user_id": bson.M{"$regex": pattern, "$options": "i"}},
+			{"account": bson.M{"$regex": pattern, "$options": "i"}},
+			{"nickname": bson.M{"$regex": pattern, "$options": "i"}},
+			{"phone_number": bson.M{"$regex": pattern, "$options": "i"}},
+			{"email": bson.M{"$regex": pattern, "$options": "i"}},
+		}
+	}
+	return filter
+}
+
+func genderAndForbiddenFilter(forbiddenIDs []string, gender int32) bson.M {
 	filter := bson.M{}
 	if gender == 0 {
 		filter["gender"] = bson.M{
@@ -138,16 +160,26 @@ func (o *Attribute) SearchNormalUser(ctx context.Context, keyword string, forbid
 			"$nin": forbiddenIDs,
 		}
 	}
-	if keyword != "" {
-		filter["$or"] = []bson.M{
-			{"user_id": bson.M{"$regex": keyword, "$options": "i"}},
-			{"account": bson.M{"$regex": keyword, "$options": "i"}},
-			{"nickname": bson.M{"$regex": keyword, "$options": "i"}},
-			{"phone_number": bson.M{"$regex": keyword, "$options": "i"}},
-			{"email": bson.M{"$regex": keyword, "$options": "i"}},
-		}
+	return filter
+}
+
+// SearchExactUser is the search ordinary users get: only someone whose user ID, account or
+// phone number is exactly the keyword is found, so the user table cannot be paged through.
+func (o *Attribute) SearchExactUser(ctx context.Context, keyword string, forbiddenIDs []string, gender int32, pagination pagination.Pagination) (int64, []*chat.Attribute, error) {
+	if keyword == "" {
+		return 0, nil, errs.ErrArgs.WrapMsg("keyword is empty")
 	}
-	return mongoutil.FindPage[*chat.Attribute](ctx, o.coll, filter, pagination)
+	return mongoutil.FindPage[*chat.Attribute](ctx, o.coll, exactUserFilter(keyword, forbiddenIDs, gender), pagination)
+}
+
+func exactUserFilter(keyword string, forbiddenIDs []string, gender int32) bson.M {
+	filter := genderAndForbiddenFilter(forbiddenIDs, gender)
+	filter["$or"] = []bson.M{
+		{"user_id": keyword},
+		{"account": keyword},
+		{"phone_number": keyword},
+	}
+	return filter
 }
 
 func (o *Attribute) SearchUser(ctx context.Context, keyword string, userIDs []string, genders []int32, pagination pagination.Pagination) (int64, []*chat.Attribute, error) {
@@ -164,11 +196,11 @@ func (o *Attribute) SearchUser(ctx context.Context, keyword string, userIDs []st
 	}
 	if keyword != "" {
 		filter["$or"] = []bson.M{
-			{"user_id": bson.M{"$regex": keyword, "$options": "i"}},
-			{"account": bson.M{"$regex": keyword, "$options": "i"}},
-			{"nickname": bson.M{"$regex": keyword, "$options": "i"}},
-			{"phone_number": bson.M{"$regex": keyword, "$options": "i"}},
-			{"email": bson.M{"$regex": keyword, "$options": "i"}},
+			{"user_id": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
+			{"account": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
+			{"nickname": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
+			{"phone_number": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
+			{"email": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
 		}
 	}
 	return mongoutil.FindPage[*chat.Attribute](ctx, o.coll, filter, pagination)

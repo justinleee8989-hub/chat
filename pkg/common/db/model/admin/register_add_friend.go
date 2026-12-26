@@ -16,6 +16,7 @@ package admin
 
 import (
 	"context"
+	"regexp"
 
 	"github.com/openimsdk/tools/db/mongoutil"
 	"github.com/openimsdk/tools/db/pagination"
@@ -67,6 +68,6 @@ func (o *RegisterAddFriend) FindUserID(ctx context.Context, userIDs []string) ([
 }
 
 func (o *RegisterAddFriend) Search(ctx context.Context, keyword string, pagination pagination.Pagination) (int64, []*admin.RegisterAddFriend, error) {
-	filter := bson.M{"user_id": bson.M{"$regex": keyword, "$options": "i"}}
+	filter := bson.M{"user_id": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}}
 	return mongoutil.FindPage[*admin.RegisterAddFriend](ctx, o.coll, filter, pagination)
 }

@@ -74,6 +74,19 @@ func hideFullInfoBirthdays(ctx context.Context, viewer string, isAdmin bool, use
 	return nil
 }
 
+// hideOthersBirthAudience drops other users' birthday setting once it has been applied: the
+// RPC keeps it only so the birthday can be trimmed here.
+func hideOthersBirthAudience(viewer string, isAdmin bool, users []*common.UserFullInfo) {
+	if isAdmin {
+		return
+	}
+	for _, user := range users {
+		if user != nil && user.UserID != viewer {
+			user.BirthVisibility = 0
+		}
+	}
+}
+
 // hidePublicInfoBirthdays trims public profiles, which do not carry the setting: audiences
 // maps each user to theirs (read from their full profile).
 func hidePublicInfoBirthdays(ctx context.Context, viewer string, isAdmin bool, users []*common.UserPublicInfo, audiences map[string]int32, friends friendsOf) error {
@@ -171,6 +184,7 @@ func (o *Api) FindUserFullInfo(c *gin.Context) {
 		apiresp.GinError(c, err)
 		return
 	}
+	hideOthersBirthAudience(viewer, userType == constant.AdminUser, resp.Users)
 	apiresp.GinSuccess(c, resp)
 }
 
@@ -194,6 +208,7 @@ func (o *Api) SearchUserFullInfo(c *gin.Context) {
 		apiresp.GinError(c, err)
 		return
 	}
+	hideOthersBirthAudience(viewer, userType == constant.AdminUser, resp.Users)
 	apiresp.GinSuccess(c, resp)
 }
 

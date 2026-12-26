@@ -16,6 +16,7 @@ package admin
 
 import (
 	"context"
+	"regexp"
 
 	"github.com/openimsdk/tools/db/mongoutil"
 	"github.com/openimsdk/tools/db/pagination"
@@ -76,10 +77,10 @@ func (o *Applet) Search(ctx context.Context, keyword string, pagination paginati
 	if keyword != "" {
 		filter = bson.M{
 			"$or": []bson.M{
-				{"name": bson.M{"$regex": keyword, "$options": "i"}},
-				{"id": bson.M{"$regex": keyword, "$options": "i"}},
-				{"app_id": bson.M{"$regex": keyword, "$options": "i"}},
-				{"version": bson.M{"$regex": keyword, "$options": "i"}},
+				{"name": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
+				{"id": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
+				{"app_id": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
+				{"version": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
 			},
 		}
 	}

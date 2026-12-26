@@ -34,6 +34,7 @@ import (
 	"github.com/openimsdk/chat/pkg/common/constant"
 	"github.com/openimsdk/chat/pkg/common/mctx"
 	"github.com/openimsdk/chat/pkg/protocol/chat"
+	"github.com/openimsdk/tools/db/pagination"
 	"github.com/openimsdk/tools/errs"
 )
 
@@ -355,13 +356,27 @@ func (o *chatSvr) SearchUserPublicInfo(ctx context.Context, req *chat.SearchUser
 	if err != nil {
 		return nil, err
 	}
-	total, list, err := o.Database.Search(ctx, constant.FinDAllUser, req.Keyword, req.Genders, req.Pagination)
+	total, list, err := o.searchUsers(ctx, userType, constant.FinDAllUser, req.Keyword, req.Genders, req.Pagination)
 	if err != nil {
 		return nil, err
 	}
 	users := DbToPbAttributes(list)
 	redactPublicInfoEmails(userID, userType, users)
 	return &chat.SearchUserPublicInfoResp{Total: uint32(total), Users: users}, nil
+}
+
+// searchUsers lets the admin panel search by any part of an ID, account, nickname, phone
+// number or email. Ordinary users must name someone exactly (user ID, account or phone
+// number), so they cannot page through everyone who is registered.
+func (o *chatSvr) searchUsers(ctx context.Context, userType int32, normal int32, keyword string, gender int32, page pagination.Pagination) (int64, []*chatdb.Attribute, error) {
+	if userType == constant.AdminUser {
+		return o.Database.Search(ctx, normal, keyword, gender, page)
+	}
+	keyword = strings.TrimSpace(keyword)
+	if keyword == "" {
+		return 0, nil, errs.ErrArgs.WrapMsg("keyword is required")
+	}
+	return o.Database.SearchExact(ctx, normal, keyword, gender, page)
 }
 
 func (o *chatSvr) FindUserFullInfo(ctx context.Context, req *chat.FindUserFullInfoReq) (*chat.FindUserFullInfoResp, error) {
@@ -377,7 +392,7 @@ func (o *chatSvr) FindUserFullInfo(ctx context.Context, req *chat.FindUserFullIn
 		return nil, err
 	}
 	users := DbToPbUserFullInfos(attributes)
-	redactFullInfoEmails(userID, userType, users)
+	redactFullInfoForOthers(userID, userType, users)
 	return &chat.FindUserFullInfoResp{Users: users}, nil
 }
 
@@ -386,12 +401,12 @@ func (o *chatSvr) SearchUserFullInfo(ctx context.Context, req *chat.SearchUserFu
 	if err != nil {
 		return nil, err
 	}
-	total, list, err := o.Database.Search(ctx, req.Normal, req.Keyword, req.Genders, req.Pagination)
+	total, list, err := o.searchUsers(ctx, userType, req.Normal, req.Keyword, req.Genders, req.Pagination)
 	if err != nil {
 		return nil, err
 	}
 	users := DbToPbUserFullInfos(list)
-	redactFullInfoEmails(userID, userType, users)
+	redactFullInfoForOthers(userID, userType, users)
 	return &chat.SearchUserFullInfoResp{Total: uint32(total), Users: users}, nil
 }
 
@@ -441,7 +456,7 @@ func (o *chatSvr) SearchUserInfo(ctx context.Context, req *chat.SearchUserInfoRe
 		return nil, err
 	}
 	users := DbToPbUserFullInfos(list)
-	redactFullInfoEmails(userID, userType, users)
+	redactFullInfoForOthers(userID, userType, users)
 	return &chat.SearchUserInfoResp{Total: uint32(total), Users: users}, nil
 }
 

@@ -16,6 +16,7 @@ package admin
 
 import (
 	"context"
+	"regexp"
 
 	"github.com/openimsdk/tools/db/mongoutil"
 	"github.com/openimsdk/tools/db/pagination"
@@ -72,9 +73,9 @@ func (o *ForbiddenAccount) Search(ctx context.Context, keyword string, paginatio
 	if keyword != "" {
 		filter = bson.M{
 			"$or": []bson.M{
-				{"user_id": bson.M{"$regex": keyword, "$options": "i"}},
-				{"reason": bson.M{"$regex": keyword, "$options": "i"}},
-				{"operator_user_id": bson.M{"$regex": keyword, "$options": "i"}},
+				{"user_id": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
+				{"reason": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
+				{"operator_user_id": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
 			},
 		}
 	}
