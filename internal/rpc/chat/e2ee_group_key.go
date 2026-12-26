@@ -257,6 +257,17 @@ func (o *chatSvr) E2EEKeyGroupPut(ctx context.Context, req *chatpb.E2EEKeyGroupP
 	} else if req.AuditKeyVersion != version {
 		return nil, eerrs.ErrKeyVersionStale
 	}
+	// The audit copy must really be a group key sealed to the audit key (and, once clients
+	// send a commitment, the same key as the members' copies).
+	groupKey, err := o.audit.openPut(req.ConversationID, req.Version, req.AuditKeyVersion, req.AuditWrap)
+	if err != nil {
+		return nil, err
+	}
+	err = checkGroupKeyCommitment(groupKey, groupKeyPutCommitment(req))
+	clear(groupKey)
+	if err != nil {
+		return nil, err
+	}
 	view, err := o.groupKeyView(ctx, userID, req.DeviceID, req.ConversationID)
 	if err != nil {
 		return nil, err
@@ -432,4 +443,10 @@ func (o *chatSvr) notifyGroupKey(ctx context.Context, conversationID string, ver
 			}
 		}
 	}()
+}
+
+// groupKeyPutCommitment is the put's key commitment (groupKeyCommitment), nil while the request
+// has no such field. When the field is added to E2EEKeyGroupPutReq, return it here.
+func groupKeyPutCommitment(*chatpb.E2EEKeyGroupPutReq) []byte {
+	return nil
 }
