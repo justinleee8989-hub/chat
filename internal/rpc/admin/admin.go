@@ -17,7 +17,6 @@ package admin
 import (
 	"context"
 	"fmt"
-	"github.com/openimsdk/chat/pkg/common/password"
 	"math/rand"
 	"time"
 
@@ -26,10 +25,11 @@ import (
 	"github.com/openimsdk/tools/utils/datautil"
 
 	"github.com/openimsdk/chat/pkg/common/constant"
-	"github.com/openimsdk/chat/pkg/common/db/cache"
 	"github.com/openimsdk/chat/pkg/common/db/dbutil"
 	admindb "github.com/openimsdk/chat/pkg/common/db/table/admin"
+	"github.com/openimsdk/chat/pkg/common/loginlimit"
 	"github.com/openimsdk/chat/pkg/common/mctx"
+	"github.com/openimsdk/chat/pkg/common/password"
 	"github.com/openimsdk/chat/pkg/eerrs"
 	"github.com/openimsdk/chat/pkg/protocol/admin"
 )
@@ -43,9 +43,9 @@ func (o *adminServer) GetAdminInfo(ctx context.Context, req *admin.GetAdminInfoR
 	if err != nil {
 		return nil, err
 	}
+	// Never the stored password, not even its hash.
 	return &admin.GetAdminInfoResp{
-		Account: a.Account,
-		// Never the stored password, not even its hash.
+		Account:    a.Account,
 		FaceURL:    a.FaceURL,
 		Nickname:   a.Nickname,
 		UserID:     a.UserID,
@@ -177,25 +177,26 @@ func (o *adminServer) AdminUpdateInfo(ctx context.Context, req *admin.AdminUpdat
 // Login limits wrong passwords per admin account and per client address, like user sign-in
 // (cache.LoginLimiter, scope "admin").
 func (o *adminServer) Login(ctx context.Context, req *admin.LoginReq) (*admin.LoginResp, error) {
-	if err := cache.LoginLocked(ctx, o.loginLimit, "", req.Ip); err != nil {
+	// The address first, before the account is looked up; the account once it is known.
+	if err := loginlimit.Locked(ctx, o.loginLimit, "", req.Ip); err != nil {
 		return nil, err
 	}
 	a, err := o.Database.GetAdmin(ctx, req.Account)
 	if err != nil {
 		if dbutil.IsDBNotFound(err) {
 			// Guessing accounts from one address counts against that address.
-			return nil, cache.LoginFailed(ctx, o.loginLimit, "", req.Ip, eerrs.ErrAccountNotFound.Wrap())
+			return nil, loginlimit.Failed(ctx, o.loginLimit, "", req.Ip, eerrs.ErrAccountNotFound.Wrap())
 		}
 		return nil, err
 	}
 	// Admin accounts may share one user ID, so the account name is what is counted.
-	if err := cache.LoginLocked(ctx, o.loginLimit, a.Account, req.Ip); err != nil {
+	if err := loginlimit.Locked(ctx, o.loginLimit, a.Account, ""); err != nil {
 		return nil, err
 	}
 	if !password.Verify(a.Password, req.Password) {
-		return nil, cache.LoginFailed(ctx, o.loginLimit, a.Account, req.Ip, eerrs.ErrPassword.Wrap())
+		return nil, loginlimit.Failed(ctx, o.loginLimit, a.Account, req.Ip, eerrs.ErrPassword.Wrap())
 	}
-	cache.LoginSucceeded(ctx, o.loginLimit, a.Account)
+	loginlimit.Succeeded(ctx, o.loginLimit, a.Account)
 	adminToken, err := o.CreateToken(ctx, &admin.CreateTokenReq{UserID: a.UserID, UserType: constant.AdminUser})
 	if err != nil {
 		return nil, err

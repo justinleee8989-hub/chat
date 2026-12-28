@@ -6,7 +6,6 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
-	"github.com/openimsdk/chat/pkg/common/password"
 	"io"
 	"math/big"
 	"math/rand"
@@ -22,9 +21,10 @@ import (
 	"github.com/openimsdk/tools/mcontext"
 
 	"github.com/openimsdk/chat/pkg/common/constant"
-	"github.com/openimsdk/chat/pkg/common/db/cache"
 	"github.com/openimsdk/chat/pkg/common/db/dbutil"
 	chatdb "github.com/openimsdk/chat/pkg/common/db/table/chat"
+	"github.com/openimsdk/chat/pkg/common/loginlimit"
+	"github.com/openimsdk/chat/pkg/common/password"
 	"github.com/openimsdk/chat/pkg/eerrs"
 	"github.com/openimsdk/chat/pkg/protocol/chat"
 )
@@ -520,8 +520,10 @@ func (o *chatSvr) Login(ctx context.Context, req *chat.LoginReq) (*chat.LoginRes
 	default:
 		return nil, errs.ErrArgs.WrapMsg("account or phone number or email must be set")
 	}
+	// A password sign-in checks the address first, before the account is looked up, and the
+	// account once it is known.
 	if req.Password != "" {
-		if err := cache.LoginLocked(ctx, o.loginLimit, "", req.Ip); err != nil {
+		if err := loginlimit.Locked(ctx, o.loginLimit, "", req.Ip); err != nil {
 			return nil, err
 		}
 	}
@@ -531,7 +533,7 @@ func (o *chatSvr) Login(ctx context.Context, req *chat.LoginReq) (*chat.LoginRes
 			notFound := eerrs.ErrAccountNotFound.WrapMsg("user unregistered")
 			if req.Password != "" {
 				// Guessing accounts from one address counts against that address.
-				return nil, cache.LoginFailed(ctx, o.loginLimit, "", req.Ip, notFound)
+				return nil, loginlimit.Failed(ctx, o.loginLimit, "", req.Ip, notFound)
 			}
 			return nil, notFound
 		}
@@ -565,7 +567,7 @@ func (o *chatSvr) Login(ctx context.Context, req *chat.LoginReq) (*chat.LoginRes
 		}
 	} else {
 		// While locked, even the right password is refused, so guessing learns nothing.
-		if err := cache.LoginLocked(ctx, o.loginLimit, credential.UserID, req.Ip); err != nil {
+		if err := loginlimit.Locked(ctx, o.loginLimit, credential.UserID, ""); err != nil {
 			return nil, err
 		}
 		account, err := o.Database.TakeAccount(ctx, credential.UserID)
@@ -573,9 +575,9 @@ func (o *chatSvr) Login(ctx context.Context, req *chat.LoginReq) (*chat.LoginRes
 			return nil, err
 		}
 		if !password.Verify(account.Password, req.Password) {
-			return nil, cache.LoginFailed(ctx, o.loginLimit, credential.UserID, req.Ip, eerrs.ErrPassword.Wrap())
+			return nil, loginlimit.Failed(ctx, o.loginLimit, credential.UserID, req.Ip, eerrs.ErrPassword.Wrap())
 		}
-		cache.LoginSucceeded(ctx, o.loginLimit, credential.UserID)
+		loginlimit.Succeeded(ctx, o.loginLimit, credential.UserID)
 	}
 	twoStepCodeID, err := o.loginTwoStep(ctx, credential.UserID, req)
 	if err != nil {

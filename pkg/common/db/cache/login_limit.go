@@ -2,15 +2,10 @@ package cache
 
 import (
 	"context"
-	"strconv"
 	"time"
 
 	"github.com/openimsdk/tools/errs"
-	"github.com/openimsdk/tools/log"
 	"github.com/redis/go-redis/v9"
-
-	"github.com/openimsdk/chat/pkg/common/config"
-	"github.com/openimsdk/chat/pkg/eerrs"
 )
 
 // Password sign-in failures are counted in Redis per account and per client IP. After
@@ -27,25 +22,13 @@ type LoginPolicy struct {
 	Window   time.Duration
 }
 
-// Default policies, used for any value the configuration leaves at zero. They are the only
-// place the defaults are written: config.LoginLimit and the config files refer here.
+// Default policies, used for any value the configuration leaves at zero (loginlimit.Policies).
+// They are the only place the defaults are written: config.LoginLimit and the config files refer
+// here.
 var (
 	DefaultAccountLoginPolicy = LoginPolicy{MaxFails: 5, BaseLock: time.Minute, MaxLock: time.Hour, Window: 24 * time.Hour}
 	DefaultIPLoginPolicy      = LoginPolicy{MaxFails: 30, BaseLock: time.Minute, MaxLock: time.Hour, Window: 24 * time.Hour}
 )
-
-// LoginPolicies builds the account and IP policies from the configuration; zeros take the
-// defaults.
-func LoginPolicies(c config.LoginLimit) (account, ip LoginPolicy) {
-	shared := LoginPolicy{
-		BaseLock: time.Duration(c.BaseLockSeconds) * time.Second,
-		MaxLock:  time.Duration(c.MaxLockSeconds) * time.Second,
-		Window:   time.Duration(c.WindowSeconds) * time.Second,
-	}
-	account, ip = shared, shared
-	account.MaxFails, ip.MaxFails = c.AccountMaxFails, c.IPMaxFails
-	return account.WithDefaults(DefaultAccountLoginPolicy), ip.WithDefaults(DefaultIPLoginPolicy)
-}
 
 // WithDefaults fills the zero fields of p from d.
 func (p LoginPolicy) WithDefaults(d LoginPolicy) LoginPolicy {
@@ -202,51 +185,4 @@ func (l *redisLoginLimiter) keys(account, ip string) []loginKey {
 		keys = append(keys, loginKey{"ip", ip, l.ip})
 	}
 	return keys
-}
-
-// Sign-in uses these three around a password comparison. account is what the limit counts per
-// account (a user ID, an admin account name) and may be empty when the account is unknown;
-// ip may be empty when there is no client address (a password change).
-
-// LoginLocked refuses before any password is compared while the account or IP is locked, so
-// guessing during a lock learns nothing, not even with the right password.
-func LoginLocked(ctx context.Context, limiter LoginLimiter, account, ip string) error {
-	wait, err := limiter.Locked(ctx, account, ip)
-	if err != nil {
-		return err
-	}
-	if wait > 0 {
-		return loginLockedError(wait)
-	}
-	return nil
-}
-
-// LoginFailed counts a wrong password (or an unknown account) and returns wrong, or the lock
-// it started.
-func LoginFailed(ctx context.Context, limiter LoginLimiter, account, ip string, wrong error) error {
-	wait, err := limiter.Fail(ctx, account, ip)
-	if err != nil {
-		return err
-	}
-	if wait > 0 {
-		log.ZWarn(ctx, "password sign-in locked after repeated failures", nil, "account", account, "ip", ip, "lock", wait)
-		return loginLockedError(wait)
-	}
-	return wrong
-}
-
-// LoginSucceeded clears the account's failures; a failure to clear them is only logged.
-func LoginSucceeded(ctx context.Context, limiter LoginLimiter, account string) {
-	if err := limiter.Succeed(ctx, account); err != nil {
-		log.ZWarn(ctx, "clear password failures", err, "account", account)
-	}
-}
-
-// loginLockedError is ErrLoginLocked with the whole seconds to wait as errDlt.
-func loginLockedError(wait time.Duration) error {
-	seconds := int64((wait + time.Second - 1) / time.Second)
-	if seconds < 1 {
-		seconds = 1
-	}
-	return eerrs.ErrLoginLocked.WrapMsg(strconv.FormatInt(seconds, 10))
 }

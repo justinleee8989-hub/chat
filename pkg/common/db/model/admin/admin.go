@@ -16,9 +16,9 @@ package admin
 
 import (
 	"context"
-	"github.com/openimsdk/chat/pkg/common/password"
 
 	"github.com/openimsdk/chat/pkg/common/constant"
+	"github.com/openimsdk/chat/pkg/common/db/dbutil"
 	admindb "github.com/openimsdk/chat/pkg/common/db/table/admin"
 	"github.com/openimsdk/tools/db/mongoutil"
 	"github.com/openimsdk/tools/db/pagination"
@@ -38,10 +38,6 @@ func NewAdmin(db *mongo.Database) (admindb.AdminInterface, error) {
 	})
 	if err != nil {
 		return nil, errs.Wrap(err)
-	}
-	// Stored before passwords were hashed: hashed now, before anyone signs in.
-	if err := password.HashLegacy(context.Background(), coll); err != nil {
-		return nil, err
 	}
 	return &Admin{
 		coll: coll,
@@ -64,37 +60,20 @@ func (o *Admin) Update(ctx context.Context, account string, update map[string]an
 	if len(update) == 0 {
 		return nil
 	}
-	if sent, ok := update["password"].(string); ok {
-		hash, err := password.Hash(sent)
-		if err != nil {
-			return err
-		}
-		update["password"] = hash
-	}
 	return mongoutil.UpdateOne(ctx, o.coll, bson.M{"user_id": account}, bson.M{"$set": update}, false)
 }
 
-// Passwords are kept only as password.Hash.
 func (o *Admin) Create(ctx context.Context, admins []*admindb.Admin) error {
-	stored := make([]*admindb.Admin, len(admins))
-	for i, admin := range admins {
-		copied := *admin
-		hash, err := password.Hash(copied.Password)
-		if err != nil {
-			return err
-		}
-		copied.Password = hash
-		stored[i] = &copied
-	}
-	return mongoutil.InsertMany(ctx, o.coll, stored)
+	return mongoutil.InsertMany(ctx, o.coll, admins)
 }
 
 func (o *Admin) ChangePassword(ctx context.Context, userID string, newPassword string) error {
-	hash, err := password.Hash(newPassword)
-	if err != nil {
-		return err
-	}
-	return mongoutil.UpdateOne(ctx, o.coll, bson.M{"user_id": userID}, bson.M{"$set": bson.M{"password": hash}}, false)
+	return mongoutil.UpdateOne(ctx, o.coll, bson.M{"user_id": userID}, bson.M{"$set": bson.M{"password": newPassword}}, false)
+}
+
+// HashLegacyPasswords hashes the passwords stored before they were hashed (dbutil.HashLegacyPasswords).
+func (o *Admin) HashLegacyPasswords(ctx context.Context, hash func(string) (string, error)) error {
+	return dbutil.HashLegacyPasswords(ctx, o.coll, hash)
 }
 
 func (o *Admin) Delete(ctx context.Context, userIDs []string) error {

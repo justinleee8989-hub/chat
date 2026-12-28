@@ -17,9 +17,6 @@ package chat
 import (
 	"context"
 	"errors"
-	"github.com/openimsdk/chat/pkg/eerrs"
-	"github.com/openimsdk/protocol/wrapperspb"
-	"github.com/openimsdk/tools/utils/stringutil"
 	"strconv"
 	"strings"
 	"time"
@@ -33,9 +30,12 @@ import (
 
 	"github.com/openimsdk/chat/pkg/common/constant"
 	"github.com/openimsdk/chat/pkg/common/mctx"
+	"github.com/openimsdk/chat/pkg/eerrs"
 	"github.com/openimsdk/chat/pkg/protocol/chat"
+	"github.com/openimsdk/protocol/wrapperspb"
 	"github.com/openimsdk/tools/db/pagination"
 	"github.com/openimsdk/tools/errs"
+	"github.com/openimsdk/tools/utils/stringutil"
 )
 
 func (o *chatSvr) checkUpdateInfo(ctx context.Context, req *chat.UpdateUserInfoReq) error {
@@ -368,15 +368,15 @@ func (o *chatSvr) SearchUserPublicInfo(ctx context.Context, req *chat.SearchUser
 // searchUsers lets the admin panel search by any part of an ID, account, nickname, phone
 // number or email. Ordinary users must name someone exactly (user ID, account or phone
 // number), so they cannot page through everyone who is registered.
-func (o *chatSvr) searchUsers(ctx context.Context, userType int32, normal int32, keyword string, gender int32, page pagination.Pagination) (int64, []*chatdb.Attribute, error) {
+func (o *chatSvr) searchUsers(ctx context.Context, userType int32, normalUser int32, keyword string, gender int32, page pagination.Pagination) (int64, []*chatdb.Attribute, error) {
 	if userType == constant.AdminUser {
-		return o.Database.Search(ctx, normal, keyword, gender, page)
+		return o.Database.Search(ctx, normalUser, keyword, gender, page)
 	}
 	keyword = strings.TrimSpace(keyword)
 	if keyword == "" {
 		return 0, nil, errs.ErrArgs.WrapMsg("keyword is required")
 	}
-	return o.Database.SearchExact(ctx, normal, keyword, gender, page)
+	return o.Database.SearchExact(ctx, normalUser, keyword, gender, page)
 }
 
 func (o *chatSvr) FindUserFullInfo(ctx context.Context, req *chat.FindUserFullInfoReq) (*chat.FindUserFullInfoResp, error) {

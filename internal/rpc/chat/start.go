@@ -28,6 +28,7 @@ import (
 	"github.com/openimsdk/chat/pkg/common/db/database"
 	chatmodel "github.com/openimsdk/chat/pkg/common/db/model/chat"
 	chatdb "github.com/openimsdk/chat/pkg/common/db/table/chat"
+	"github.com/openimsdk/chat/pkg/common/loginlimit"
 	"github.com/openimsdk/chat/pkg/email"
 	chatClient "github.com/openimsdk/chat/pkg/rpclient/chat"
 	"github.com/openimsdk/chat/pkg/sms"
@@ -76,6 +77,9 @@ func Start(ctx context.Context, config *Config, client discovery.SvcDiscoveryReg
 	if err != nil {
 		return err
 	}
+	if err := hashLegacyPasswords(ctx, srv.Database); err != nil {
+		return err
+	}
 	srv.e2ee, err = database.NewE2EEDatabase(ctx, mgocli)
 	if err != nil {
 		return err
@@ -96,10 +100,12 @@ func Start(ctx context.Context, config *Config, client discovery.SvcDiscoveryReg
 		return redisutil.NewRedisClient(ctx, redisConfig)
 	}, 5*time.Second)
 	srv.e2eeCache = cache.NewE2EECache(rdb)
-	accountPolicy, ipPolicy := cache.LoginPolicies(config.RpcConfig.LoginLimit)
+	accountPolicy, ipPolicy := loginlimit.Policies(config.RpcConfig.LoginLimit)
 	srv.loginLimit = cache.NewLoginLimiter(rdb, "user", accountPolicy, ipPolicy)
 	openIM := config.Share.OpenIM
-	srv.e2eeIM = e2eeOpenIM{api: imapi.New(openIM.ApiURL, openIM.Secret, openIM.AdminUserID), url: openIM.ApiURL, admin: openIM.AdminUserID}
+	imAPI := imapi.New(openIM.ApiURL, openIM.Secret, openIM.AdminUserID)
+	srv.e2eeIM = e2eeOpenIM{api: imAPI, url: openIM.ApiURL, admin: openIM.AdminUserID}
+	srv.imSessions = imSessions{api: imAPI}
 	conn, err := client.GetConn(ctx, config.Discovery.RpcService.Admin, grpc.WithTransportCredentials(insecure.NewCredentials()), mw.GrpcClient())
 	if err != nil {
 		return err
@@ -131,6 +137,7 @@ type chatSvr struct {
 	groupKeys          chatdb.E2EEGroupKeyStore
 	audit              *e2eeAuditKeyring
 	e2eeIM             e2eeOpenIM
+	imSessions         imSessions
 	e2eeCache          cache.E2EECache
 	e2eeDirectoryLoads singleflight.Group
 	Admin              *chatClient.AdminClient
@@ -146,16 +153,26 @@ type chatSvr struct {
 	loginLimit cache.LoginLimiter
 }
 
-// testDeployEnvs are the DEPLOY_ENV values that mark a test deployment.
-var testDeployEnvs = map[string]bool{"test": true, "testing": true, "dev": true, "development": true, "local": true, "qa": true, "staging": true}
+// hashLegacyPasswords hashes the user passwords stored before passwords were hashed, once at
+// startup and before anyone signs in; bounded, so a stuck database fails the start instead of
+// hanging it.
+func hashLegacyPasswords(ctx context.Context, db database.ChatDatabaseInterface) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	return db.HashLegacyPasswords(ctx)
+}
 
 // productionEnv says whether this is the production deployment. Only an explicit test value of
-// DEPLOY_ENV (testDeployEnvs) makes a test deployment; anything else, DEPLOY_ENV unset or
-// misspelt included, is production, so forgetting the variable never opens the super code
-// (2026-12-26; before, unset meant test).
+// DEPLOY_ENV makes a test deployment; anything else, DEPLOY_ENV unset or misspelt included, is
+// production, so forgetting the variable never opens the super code (2026-12-26; before, unset
+// meant test).
 func productionEnv() bool {
-	env := strings.ToLower(strings.TrimSpace(os.Getenv("DEPLOY_ENV")))
-	return !testDeployEnvs[env]
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("DEPLOY_ENV"))) {
+	case "test", "testing", "dev", "development", "local", "qa", "staging":
+		return false
+	default:
+		return true
+	}
 }
 
 // checkSuperCodeAllowed refuses to start production with a fixed verification code: it would

@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/openimsdk/tools/errs"
-	"go.mongodb.org/mongo-driver/bson"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -21,10 +20,6 @@ func Hash(sent string) (string, error) {
 	}
 	return string(hash), nil
 }
-
-// LegacyFilter finds the stored passwords written before they were hashed: what the client
-// sent, kept as it was. HashLegacy replaces them at startup (model.NewAccount, model.NewAdmin).
-var LegacyFilter = bson.M{"password": bson.M{"$nin": bson.A{"", nil}, "$not": bson.M{"$regex": `^\$2[aby]\$`}}}
 
 // Verify says whether sent is the password stored as Hash(sent). Anything else stored (empty, or a
 // value not hashed) matches nothing.

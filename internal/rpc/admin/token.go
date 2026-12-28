@@ -30,11 +30,14 @@ import (
 // CreateToken makes a token in its first state. A user's sign-in that waits for approval is
 // created pending in the same write, so there is no moment in which it is a normal token.
 func (o *adminServer) CreateToken(ctx context.Context, req *adminpb.CreateTokenReq) (*adminpb.CreateTokenResp, error) {
-	switch {
-	case req.State == constantpb.NormalToken:
-	case req.State == constant.PendingChatToken && req.UserType == constant.NormalUser:
+	switch req.State {
+	case constantpb.NormalToken:
+	case constant.PendingChatToken:
+		if req.UserType != constant.NormalUser {
+			return nil, errs.ErrArgs.WrapMsg("pending state needs userType normal user")
+		}
 	default:
-		return nil, errs.ErrArgs.WrapMsg("invalid token state")
+		return nil, errs.ErrArgs.WrapMsg("state must be normal or pending")
 	}
 	token, expire, err := o.Token.CreateToken(req.UserID, req.UserType)
 	if err != nil {

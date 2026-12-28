@@ -27,6 +27,7 @@ import (
 	"github.com/openimsdk/chat/pkg/common/db/model/chat"
 	"github.com/openimsdk/chat/pkg/common/db/table/admin"
 	chatdb "github.com/openimsdk/chat/pkg/common/db/table/chat"
+	"github.com/openimsdk/chat/pkg/common/password"
 )
 
 type ChatDatabaseInterface interface {
@@ -55,10 +56,15 @@ type ChatDatabaseInterface interface {
 	ReserveVerifyCodeSend(ctx context.Context, account string, now time.Time, window time.Duration, max int, reservationID string) (bool, error)
 	ReleaseVerifyCodeSend(ctx context.Context, account string, reservationID string) error
 	DelVerifyCode(ctx context.Context, id string) error
+	// RegisterUser, UpdatePassword and UpdatePasswordAndDeleteVerifyCode take the password the
+	// client sent and store only password.Hash of it.
 	RegisterUser(ctx context.Context, register *chatdb.Register, account *chatdb.Account, attribute *chatdb.Attribute, credentials []*chatdb.Credential) error
 	LoginRecord(ctx context.Context, record *chatdb.UserLoginRecord, verifyCodeID *string) error
-	UpdatePassword(ctx context.Context, userID string, password string) error
-	UpdatePasswordAndDeleteVerifyCode(ctx context.Context, userID string, password string, codeID string) error
+	UpdatePassword(ctx context.Context, userID string, sent string) error
+	UpdatePasswordAndDeleteVerifyCode(ctx context.Context, userID string, sent string, codeID string) error
+	// HashLegacyPasswords hashes the passwords stored before they were hashed; a one-off step at
+	// startup.
+	HashLegacyPasswords(ctx context.Context) error
 	NewUserCountTotal(ctx context.Context, before *time.Time) (int64, error)
 	UserLoginCountTotal(ctx context.Context, before *time.Time) (int64, error)
 	UserLoginCountRangeEverydayTotal(ctx context.Context, start *time.Time, end *time.Time) (map[string]int64, int64, error)
@@ -287,11 +293,20 @@ func (o *ChatDatabase) DelVerifyCode(ctx context.Context, id string) error {
 }
 
 func (o *ChatDatabase) RegisterUser(ctx context.Context, register *chatdb.Register, account *chatdb.Account, attribute *chatdb.Attribute, credentials []*chatdb.Credential) error {
+	// An account signed up by code alone has no password.
+	stored := *account
+	if stored.Password != "" {
+		hash, err := password.Hash(stored.Password)
+		if err != nil {
+			return err
+		}
+		stored.Password = hash
+	}
 	return o.tx.Transaction(ctx, func(ctx context.Context) error {
 		if err := o.register.Create(ctx, register); err != nil {
 			return err
 		}
-		if err := o.account.Create(ctx, account); err != nil {
+		if err := o.account.Create(ctx, &stored); err != nil {
 			return err
 		}
 		if err := o.attribute.Create(ctx, attribute); err != nil {
@@ -318,13 +333,21 @@ func (o *ChatDatabase) LoginRecord(ctx context.Context, record *chatdb.UserLogin
 	})
 }
 
-func (o *ChatDatabase) UpdatePassword(ctx context.Context, userID string, password string) error {
-	return o.account.UpdatePassword(ctx, userID, password)
+func (o *ChatDatabase) UpdatePassword(ctx context.Context, userID string, sent string) error {
+	hash, err := password.Hash(sent)
+	if err != nil {
+		return err
+	}
+	return o.account.UpdatePassword(ctx, userID, hash)
 }
 
-func (o *ChatDatabase) UpdatePasswordAndDeleteVerifyCode(ctx context.Context, userID string, password string, codeID string) error {
+func (o *ChatDatabase) UpdatePasswordAndDeleteVerifyCode(ctx context.Context, userID string, sent string, codeID string) error {
+	hash, err := password.Hash(sent)
+	if err != nil {
+		return err
+	}
 	return o.tx.Transaction(ctx, func(ctx context.Context) error {
-		if err := o.account.UpdatePassword(ctx, userID, password); err != nil {
+		if err := o.account.UpdatePassword(ctx, userID, hash); err != nil {
 			return err
 		}
 		if codeID == "" {
@@ -335,6 +358,10 @@ func (o *ChatDatabase) UpdatePasswordAndDeleteVerifyCode(ctx context.Context, us
 		}
 		return nil
 	})
+}
+
+func (o *ChatDatabase) HashLegacyPasswords(ctx context.Context) error {
+	return o.account.HashLegacyPasswords(ctx, password.Hash)
 }
 
 func (o *ChatDatabase) NewUserCountTotal(ctx context.Context, before *time.Time) (int64, error) {

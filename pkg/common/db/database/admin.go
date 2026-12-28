@@ -16,27 +16,34 @@ package database
 
 import (
 	"context"
-	"go.mongodb.org/mongo-driver/bson/primitive"
 	"time"
 
-	chatconstant "github.com/openimsdk/chat/pkg/common/constant"
-	"github.com/openimsdk/chat/pkg/common/db/cache"
 	"github.com/openimsdk/protocol/constant"
 	"github.com/openimsdk/tools/db/mongoutil"
 	"github.com/openimsdk/tools/db/pagination"
 	"github.com/openimsdk/tools/db/tx"
+	"github.com/openimsdk/tools/errs"
 	"github.com/redis/go-redis/v9"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 
+	chatconstant "github.com/openimsdk/chat/pkg/common/constant"
+	"github.com/openimsdk/chat/pkg/common/db/cache"
 	"github.com/openimsdk/chat/pkg/common/db/model/admin"
 	admindb "github.com/openimsdk/chat/pkg/common/db/table/admin"
+	"github.com/openimsdk/chat/pkg/common/password"
 )
 
 type AdminDatabaseInterface interface {
 	GetAdmin(ctx context.Context, account string) (*admindb.Admin, error)
 	GetAdminUserID(ctx context.Context, userID string) (*admindb.Admin, error)
+	// UpdateAdmin, ChangePassword and AddAdminAccount take the password the client sent and store
+	// only password.Hash of it.
 	UpdateAdmin(ctx context.Context, userID string, update map[string]any) error
 	ChangePassword(ctx context.Context, userID string, newPassword string) error
 	AddAdminAccount(ctx context.Context, admin []*admindb.Admin) error
+	// HashLegacyPasswords hashes the passwords stored before they were hashed; a one-off step at
+	// startup.
+	HashLegacyPasswords(ctx context.Context) error
 	DelAdminAccount(ctx context.Context, userIDs []string) error
 	SearchAdminAccount(ctx context.Context, pagination pagination.Pagination) (int64, []*admindb.Admin, error)
 	CreateApplet(ctx context.Context, applets []*admindb.Applet) error
@@ -184,15 +191,56 @@ func (o *AdminDatabase) GetAdminUserID(ctx context.Context, userID string) (*adm
 }
 
 func (o *AdminDatabase) UpdateAdmin(ctx context.Context, userID string, update map[string]any) error {
+	if sent, ok := update["password"]; ok {
+		hash, err := hashSent(sent)
+		if err != nil {
+			return err
+		}
+		// A copy: the caller's map keeps what it holds.
+		stored := make(map[string]any, len(update))
+		for k, v := range update {
+			stored[k] = v
+		}
+		stored["password"] = hash
+		update = stored
+	}
 	return o.admin.Update(ctx, userID, update)
 }
 
 func (o *AdminDatabase) ChangePassword(ctx context.Context, userID string, newPassword string) error {
-	return o.admin.ChangePassword(ctx, userID, newPassword)
+	hash, err := password.Hash(newPassword)
+	if err != nil {
+		return err
+	}
+	return o.admin.ChangePassword(ctx, userID, hash)
 }
 
 func (o *AdminDatabase) AddAdminAccount(ctx context.Context, admins []*admindb.Admin) error {
-	return o.admin.Create(ctx, admins)
+	stored := make([]*admindb.Admin, len(admins))
+	for i, a := range admins {
+		copied := *a
+		hash, err := password.Hash(copied.Password)
+		if err != nil {
+			return err
+		}
+		copied.Password = hash
+		stored[i] = &copied
+	}
+	return o.admin.Create(ctx, stored)
+}
+
+func (o *AdminDatabase) HashLegacyPasswords(ctx context.Context) error {
+	return o.admin.HashLegacyPasswords(ctx, password.Hash)
+}
+
+// hashSent is password.Hash of a password field of an update; anything but a string is refused,
+// so no value reaches the database unhashed.
+func hashSent(sent any) (string, error) {
+	s, ok := sent.(string)
+	if !ok {
+		return "", errs.ErrArgs.WrapMsg("password is not a string")
+	}
+	return password.Hash(s)
 }
 
 func (o *AdminDatabase) DelAdminAccount(ctx context.Context, userIDs []string) error {

@@ -3,7 +3,6 @@ package chat
 import (
 	"context"
 	"errors"
-	"github.com/openimsdk/chat/pkg/common/password"
 	"testing"
 	"time"
 
@@ -12,11 +11,12 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 	"google.golang.org/grpc"
 
-	"github.com/openimsdk/chat/pkg/common/config"
 	"github.com/openimsdk/chat/pkg/common/constant"
 	"github.com/openimsdk/chat/pkg/common/db/cache"
 	"github.com/openimsdk/chat/pkg/common/db/database"
 	chatdb "github.com/openimsdk/chat/pkg/common/db/table/chat"
+	"github.com/openimsdk/chat/pkg/common/loginlimit/loginlimittest"
+	"github.com/openimsdk/chat/pkg/common/password"
 	"github.com/openimsdk/chat/pkg/eerrs"
 	adminpb "github.com/openimsdk/chat/pkg/protocol/admin"
 	chatpb "github.com/openimsdk/chat/pkg/protocol/chat"
@@ -25,60 +25,6 @@ import (
 
 // The database keeps passwords only as password.Hash.
 var rightHash, _ = password.Hash("right")
-
-// memoryLoginLimiter applies a cache.LoginPolicy in memory, the way the Redis one does.
-type memoryLoginLimiter struct {
-	account, ip cache.LoginPolicy
-	fails       map[string]int64
-	lockedUntil map[string]time.Time
-	now         time.Time
-}
-
-func newMemoryLoginLimiter() *memoryLoginLimiter {
-	account, ip := cache.LoginPolicies(config.LoginLimit{})
-	return &memoryLoginLimiter{account: account, ip: ip, fails: map[string]int64{}, lockedUntil: map[string]time.Time{}, now: time.Unix(1000, 0)}
-}
-
-func (m *memoryLoginLimiter) keys(account, ip string) map[string]cache.LoginPolicy {
-	keys := map[string]cache.LoginPolicy{}
-	if account != "" {
-		keys["a:"+account] = m.account
-	}
-	if ip != "" {
-		keys["i:"+ip] = m.ip
-	}
-	return keys
-}
-
-func (m *memoryLoginLimiter) Locked(_ context.Context, account, ip string) (time.Duration, error) {
-	var longest time.Duration
-	for key := range m.keys(account, ip) {
-		if wait := m.lockedUntil[key].Sub(m.now); wait > longest {
-			longest = wait
-		}
-	}
-	return longest, nil
-}
-
-func (m *memoryLoginLimiter) Fail(_ context.Context, account, ip string) (time.Duration, error) {
-	var longest time.Duration
-	for key, policy := range m.keys(account, ip) {
-		m.fails[key]++
-		if lock := policy.LockFor(m.fails[key]); lock > 0 {
-			m.lockedUntil[key] = m.now.Add(lock)
-			if lock > longest {
-				longest = lock
-			}
-		}
-	}
-	return longest, nil
-}
-
-func (m *memoryLoginLimiter) Succeed(_ context.Context, account string) error {
-	delete(m.fails, "a:"+account)
-	delete(m.lockedUntil, "a:"+account)
-	return nil
-}
 
 type loginDatabase struct {
 	database.ChatDatabaseInterface
@@ -119,9 +65,9 @@ func (a *loginAdmin) CreateToken(_ context.Context, req *adminpb.CreateTokenReq,
 	return &adminpb.CreateTokenResp{Token: "t"}, nil
 }
 
-func loginService() (*chatSvr, *loginDatabase, *memoryLoginLimiter) {
+func loginService() (*chatSvr, *loginDatabase, *loginlimittest.MemoryLimiter) {
 	db := &loginDatabase{}
-	limiter := newMemoryLoginLimiter()
+	limiter := loginlimittest.NewMemoryLimiter()
 	return &chatSvr{Database: db, Admin: chatClient.NewAdminClient(&loginAdmin{}), loginLimit: limiter, e2ee: &sessionStore{}}, db, limiter
 }
 
@@ -179,11 +125,11 @@ func TestLoginLocksAccountAfterRepeatedWrongPasswords(t *testing.T) {
 		t.Fatal("password was compared while the account was locked")
 	}
 	// After the lock, the right password works and clears the count.
-	limiter.now = limiter.now.Add(cache.DefaultAccountLoginPolicy.BaseLock + time.Second)
+	limiter.Advance(cache.DefaultAccountLoginPolicy.BaseLock + time.Second)
 	if err := login(s, "alice", "right", "10.0.0.3"); err != nil {
 		t.Fatalf("right password after the lock: %v", err)
 	}
-	if limiter.fails["a:u-alice"] != 0 {
+	if limiter.AccountFails("u-alice") != 0 {
 		t.Fatal("success did not clear the account's failures")
 	}
 }
@@ -194,10 +140,10 @@ func TestLoginLockEscalates(t *testing.T) {
 	for i := 0; i < policy.MaxFails; i++ {
 		_ = login(s, "alice", "wrong", "")
 	}
-	first := limiter.lockedUntil["a:u-alice"].Sub(limiter.now)
-	limiter.now = limiter.now.Add(first)
+	first := limiter.AccountLock("u-alice")
+	limiter.Advance(first)
 	_ = login(s, "alice", "wrong", "")
-	second := limiter.lockedUntil["a:u-alice"].Sub(limiter.now)
+	second := limiter.AccountLock("u-alice")
 	if first != policy.BaseLock || second != 2*policy.BaseLock {
 		t.Fatalf("locks %v then %v; want %v then %v", first, second, policy.BaseLock, 2*policy.BaseLock)
 	}
@@ -230,7 +176,7 @@ func TestChangePasswordCountsWrongCurrentPassword(t *testing.T) {
 	for i := 0; i < cache.DefaultAccountLoginPolicy.MaxFails; i++ {
 		_, err = s.ChangePassword(ctx, &chatpb.ChangePasswordReq{UserID: "u-alice", CurrentPassword: "wrong", NewPassword: "new"})
 	}
-	if codeOf(err) != eerrs.ErrLoginLocked.Code() || limiter.fails["a:u-alice"] == 0 {
+	if codeOf(err) != eerrs.ErrLoginLocked.Code() || limiter.AccountFails("u-alice") == 0 {
 		t.Fatalf("wrong current passwords: %v; want LoginLocked", err)
 	}
 }

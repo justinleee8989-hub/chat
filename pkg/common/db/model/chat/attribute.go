@@ -165,11 +165,9 @@ func genderAndForbiddenFilter(forbiddenIDs []string, gender int32) bson.M {
 }
 
 // SearchExactUser is the search ordinary users get: only someone whose user ID, account or
-// phone number is exactly the keyword is found, so the user table cannot be paged through.
+// phone number is exactly the keyword is found, so the user table cannot be paged through. The
+// caller refuses an empty keyword (chat-rpc searchUsers).
 func (o *Attribute) SearchExactUser(ctx context.Context, keyword string, forbiddenIDs []string, gender int32, pagination pagination.Pagination) (int64, []*chat.Attribute, error) {
-	if keyword == "" {
-		return 0, nil, errs.ErrArgs.WrapMsg("keyword is empty")
-	}
 	return mongoutil.FindPage[*chat.Attribute](ctx, o.coll, exactUserFilter(keyword, forbiddenIDs, gender), pagination)
 }
 

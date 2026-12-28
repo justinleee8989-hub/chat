@@ -15,8 +15,6 @@
 package chat
 
 import (
-	"github.com/openimsdk/chat/pkg/common/messageextras"
-	"github.com/redis/go-redis/v9"
 	"io"
 	"sync"
 	"time"
@@ -29,6 +27,7 @@ import (
 	"github.com/openimsdk/chat/pkg/common/constant"
 	"github.com/openimsdk/chat/pkg/common/imapi"
 	"github.com/openimsdk/chat/pkg/common/mctx"
+	"github.com/openimsdk/chat/pkg/common/messageextras"
 	"github.com/openimsdk/chat/pkg/common/rtcauthority"
 	"github.com/openimsdk/chat/pkg/eerrs"
 	"github.com/openimsdk/chat/pkg/protocol/admin"
@@ -39,6 +38,7 @@ import (
 	"github.com/openimsdk/tools/apiresp"
 	"github.com/openimsdk/tools/errs"
 	"github.com/openimsdk/tools/log"
+	"github.com/redis/go-redis/v9"
 )
 
 func New(chatClient chatpb.ChatClient, adminClient admin.AdminClient, imApiCaller imapi.CallerInterface, api *util.Api) *Api {
@@ -230,29 +230,9 @@ func (o *Api) ResetPassword(c *gin.Context) {
 	a2r.Call(c, chatpb.ChatClient.ResetPassword, o.chatClient)
 }
 
+// ChangePassword: chat-rpc also signs the user out of OpenIM, as it does after a reset.
 func (o *Api) ChangePassword(c *gin.Context) {
-	req, err := a2r.ParseRequest[chatpb.ChangePasswordReq](c)
-	if err != nil {
-		apiresp.GinError(c, err)
-		return
-	}
-	resp, err := o.chatClient.ChangePassword(c, req)
-	if err != nil {
-		apiresp.GinError(c, err)
-		return
-	}
-
-	imToken, err := o.imApiCaller.ImAdminTokenWithDefaultAdmin(c)
-	if err != nil {
-		apiresp.GinError(c, err)
-		return
-	}
-	err = o.imApiCaller.ForceOffLine(mctx.WithApiToken(c, imToken), req.UserID)
-	if err != nil {
-		apiresp.GinError(c, err)
-		return
-	}
-	apiresp.GinSuccess(c, resp)
+	a2r.Call(c, chatpb.ChatClient.ChangePassword, o.chatClient)
 }
 
 // ################## USER ##################

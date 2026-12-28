@@ -9,8 +9,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
-
-	"github.com/openimsdk/chat/pkg/common/config"
 )
 
 func TestLoginPolicyLockEscalatesAndCaps(t *testing.T) {
@@ -24,20 +22,6 @@ func TestLoginPolicyLockEscalatesAndCaps(t *testing.T) {
 		if got := p.LockFor(fails); got != want {
 			t.Fatalf("LockFor(%d) = %v; want %v", fails, got, want)
 		}
-	}
-}
-
-func TestLoginPoliciesDefaultsAndOverrides(t *testing.T) {
-	account, ip := LoginPolicies(config.LoginLimit{})
-	if account != DefaultAccountLoginPolicy || ip != DefaultIPLoginPolicy {
-		t.Fatalf("defaults: %+v %+v", account, ip)
-	}
-	if ip.MaxFails <= account.MaxFails {
-		t.Fatal("the IP limit should be looser than the account limit")
-	}
-	account, _ = LoginPolicies(config.LoginLimit{AccountMaxFails: 3, BaseLockSeconds: 10, MaxLockSeconds: 5})
-	if account.MaxFails != 3 || account.BaseLock != 10*time.Second || account.MaxLock != 10*time.Second {
-		t.Fatalf("overrides: %+v", account)
 	}
 }
 

@@ -6,7 +6,6 @@ import (
 
 	"github.com/openimsdk/tools/errs"
 	"github.com/openimsdk/tools/log"
-	"github.com/openimsdk/tools/mcontext"
 
 	"github.com/openimsdk/chat/pkg/common/constant"
 	chatdb "github.com/openimsdk/chat/pkg/common/db/table/chat"
@@ -91,7 +90,7 @@ func (o *chatSvr) E2EESessionApprove(ctx context.Context, req *chatpb.E2EESessio
 	if !approved {
 		return nil, errs.ErrNoPermission.WrapMsg("sign-in ended")
 	}
-	log.ZInfo(ctx, "E2EE sign-in approved", "userID", userID, "deviceID", req.DeviceID, "operationID", mcontext.GetOperationID(ctx))
+	log.ZInfo(ctx, "E2EE sign-in approved", "userID", userID, "deviceID", req.DeviceID)
 	canceled, err := o.pendingDeletion(ctx, userID)
 	if err != nil {
 		return nil, err

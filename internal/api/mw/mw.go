@@ -46,24 +46,9 @@ func (o *MW) parseToken(c *gin.Context) (string, int32, string, error) {
 	return resp.UserID, resp.UserType, token, nil
 }
 
-func (o *MW) parseTokenType(c *gin.Context, userType int32) (string, string, error) {
-	userID, t, token, err := o.parseToken(c)
-	if err != nil {
-		return "", "", err
-	}
-	if t != userType {
-		return "", "", errs.ErrArgs.WrapMsg("token type error")
-	}
-	return userID, token, nil
-}
-
-func (o *MW) isValidToken(c *gin.Context, userID string, token string) error {
-	return o.checkTokenState(c, userID, token, false)
-}
-
 // checkTokenState checks the token's state. A pending sign-in (constant.PendingChatToken) is
-// taken only where pending is true: the routes that approve it.
-func (o *MW) checkTokenState(c *gin.Context, userID string, token string, pending bool) error {
+// taken only where allowPending is true: the routes that approve it.
+func (o *MW) checkTokenState(c *gin.Context, userID string, token string, allowPending bool) error {
 	resp, err := o.client.GetUserToken(c, &admin.GetUserTokenReq{UserID: userID})
 	if err != nil {
 		return err
@@ -77,7 +62,7 @@ func (o *MW) checkTokenState(c *gin.Context, userID string, token string, pendin
 		case constantpb.KickedToken:
 			return errs.ErrTokenExpired.Wrap()
 		case constant.PendingChatToken:
-			if !pending {
+			if !allowPending {
 				return eerrs.ErrSignInPendingApproval.WrapMsg("sign-in waits for approval by another device")
 			}
 		default:
@@ -93,67 +78,45 @@ func (o *MW) setToken(c *gin.Context, userID string, userType int32) {
 	SetToken(c, userID, userType)
 }
 
-func (o *MW) CheckToken(c *gin.Context) {
-	userID, userType, token, err := o.parseToken(c)
+// anyUserType makes checkToken take a token of either user type.
+const anyUserType int32 = 0
+
+// checkToken lets the request on with the token's user set, or aborts it. The token must be of
+// userType (anyUserType: either) and in a usable state; a sign-in still waiting for approval is
+// taken only where allowPending is true.
+func (o *MW) checkToken(c *gin.Context, userType int32, allowPending bool) {
+	userID, tokenType, token, err := o.parseToken(c)
+	if err == nil && userType != anyUserType && tokenType != userType {
+		err = errs.ErrArgs.WrapMsg("token type error")
+	}
+	if err == nil {
+		err = o.checkTokenState(c, userID, token, allowPending)
+	}
 	if err != nil {
 		c.Abort()
 		apiresp.GinError(c, err)
 		return
 	}
-	if err := o.isValidToken(c, userID, token); err != nil {
-		c.Abort()
-		apiresp.GinError(c, err)
-		return
-	}
-	o.setToken(c, userID, userType)
+	o.setToken(c, userID, tokenType)
 }
 
-// CheckApprovalToken is CheckToken that also takes a sign-in still waiting for approval: for the
+func (o *MW) CheckToken(c *gin.Context) {
+	o.checkToken(c, anyUserType, false)
+}
+
+// CheckApprovalToken is CheckUser that also takes a sign-in still waiting for approval: for the
 // routes such a sign-in needs to be approved (pairing, the recovery code, an account reset,
 // registering the device, the approval itself) and nothing else.
 func (o *MW) CheckApprovalToken(c *gin.Context) {
-	userID, token, err := o.parseTokenType(c, constant.NormalUser)
-	if err != nil {
-		c.Abort()
-		apiresp.GinError(c, err)
-		return
-	}
-	if err := o.checkTokenState(c, userID, token, true); err != nil {
-		c.Abort()
-		apiresp.GinError(c, err)
-		return
-	}
-	o.setToken(c, userID, constant.NormalUser)
+	o.checkToken(c, constant.NormalUser, true)
 }
 
 func (o *MW) CheckAdmin(c *gin.Context) {
-	userID, token, err := o.parseTokenType(c, constant.AdminUser)
-	if err != nil {
-		c.Abort()
-		apiresp.GinError(c, err)
-		return
-	}
-	if err := o.isValidToken(c, userID, token); err != nil {
-		c.Abort()
-		apiresp.GinError(c, err)
-		return
-	}
-	o.setToken(c, userID, constant.AdminUser)
+	o.checkToken(c, constant.AdminUser, false)
 }
 
 func (o *MW) CheckUser(c *gin.Context) {
-	userID, token, err := o.parseTokenType(c, constant.NormalUser)
-	if err != nil {
-		c.Abort()
-		apiresp.GinError(c, err)
-		return
-	}
-	if err := o.isValidToken(c, userID, token); err != nil {
-		c.Abort()
-		apiresp.GinError(c, err)
-		return
-	}
-	o.setToken(c, userID, constant.NormalUser)
+	o.checkToken(c, constant.NormalUser, false)
 }
 
 func (o *MW) CheckAdminOrNil(c *gin.Context) {
