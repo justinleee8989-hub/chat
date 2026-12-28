@@ -16,6 +16,7 @@ package database
 
 import (
 	"context"
+	"maps"
 	"time"
 
 	"github.com/openimsdk/protocol/constant"
@@ -197,10 +198,7 @@ func (o *AdminDatabase) UpdateAdmin(ctx context.Context, userID string, update m
 			return err
 		}
 		// A copy: the caller's map keeps what it holds.
-		stored := make(map[string]any, len(update))
-		for k, v := range update {
-			stored[k] = v
-		}
+		stored := maps.Clone(update)
 		stored["password"] = hash
 		update = stored
 	}
@@ -230,7 +228,7 @@ func (o *AdminDatabase) AddAdminAccount(ctx context.Context, admins []*admindb.A
 }
 
 func (o *AdminDatabase) HashLegacyPasswords(ctx context.Context) error {
-	return o.admin.HashLegacyPasswords(ctx, password.Hash)
+	return o.admin.HashLegacyPasswords(ctx)
 }
 
 // hashSent is password.Hash of a password field of an update; anything but a string is refused,

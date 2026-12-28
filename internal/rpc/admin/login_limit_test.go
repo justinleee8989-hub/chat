@@ -10,6 +10,7 @@ import (
 
 	"github.com/openimsdk/chat/pkg/common/db/database"
 	admindb "github.com/openimsdk/chat/pkg/common/db/table/admin"
+	"github.com/openimsdk/chat/pkg/common/loginlimit"
 	"github.com/openimsdk/chat/pkg/common/loginlimit/loginlimittest"
 	"github.com/openimsdk/chat/pkg/common/password"
 	"github.com/openimsdk/chat/pkg/eerrs"
@@ -37,7 +38,7 @@ func lockedCode(err error) bool {
 
 func TestAdminLoginLocksAfterRepeatedWrongPasswords(t *testing.T) {
 	limiter := loginlimittest.NewMemoryLimiter()
-	srv := &adminServer{Database: adminLoginDatabase{}, loginLimit: limiter}
+	srv := &adminServer{Database: adminLoginDatabase{}, loginLimit: loginlimit.NewGuard(limiter)}
 	var err error
 	for i := 0; i < limiter.Account.MaxFails; i++ {
 		_, err = srv.Login(context.Background(), &adminpb.LoginReq{Account: "root", Password: "wrong", Ip: "10.0.0.1"})
@@ -57,7 +58,7 @@ func TestAdminLoginLocksAfterRepeatedWrongPasswords(t *testing.T) {
 
 func TestAdminLoginLocksIPGuessingAccounts(t *testing.T) {
 	limiter := loginlimittest.NewMemoryLimiter()
-	srv := &adminServer{Database: adminLoginDatabase{}, loginLimit: limiter}
+	srv := &adminServer{Database: adminLoginDatabase{}, loginLimit: loginlimit.NewGuard(limiter)}
 	var err error
 	for i := 0; i < limiter.IP.MaxFails; i++ {
 		_, err = srv.Login(context.Background(), &adminpb.LoginReq{Account: "nobody", Password: "guess", Ip: "10.9.9.9"})

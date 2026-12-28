@@ -361,7 +361,7 @@ func (o *ChatDatabase) UpdatePasswordAndDeleteVerifyCode(ctx context.Context, us
 }
 
 func (o *ChatDatabase) HashLegacyPasswords(ctx context.Context) error {
-	return o.account.HashLegacyPasswords(ctx, password.Hash)
+	return o.account.HashLegacyPasswords(ctx)
 }
 
 func (o *ChatDatabase) NewUserCountTotal(ctx context.Context, before *time.Time) (int64, error) {

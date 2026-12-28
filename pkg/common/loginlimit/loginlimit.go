@@ -1,5 +1,6 @@
 // Package loginlimit is how admin-rpc and chat-rpc use cache.LoginLimiter around a password
 // comparison: the policies from the configuration, and the errors and logs the client sees.
+// Each service builds one Guard at startup (New).
 package loginlimit
 
 import (
@@ -27,15 +28,30 @@ func Policies(c config.LoginLimit) (account, ip cache.LoginPolicy) {
 	return account.WithDefaults(cache.DefaultAccountLoginPolicy), ip.WithDefaults(cache.DefaultIPLoginPolicy)
 }
 
-// Sign-in uses these three around a password comparison. account is what the limit counts per
-// account (a user ID, an admin account name) and may be empty when the account is unknown or only
-// the IP is checked; ip may be empty when there is no client address (a password change) or only
-// the account is checked.
+// Guard is the sign-in limit of one service. Sign-in uses Locked, Failed and Succeeded around a
+// password comparison. account is what the limit counts per account (a user ID, an admin account
+// name) and may be empty when the account is unknown or only the IP is checked; ip may be empty
+// when there is no client address (a password change) or only the account is checked.
+type Guard struct {
+	limiter cache.LoginLimiter
+}
+
+// New is the Guard of a service: failures counted under scope ("user", "admin") in the shared
+// Redis, with the policies of the configuration.
+func New(rdb *cache.SharedRedis, scope string, c config.LoginLimit) Guard {
+	account, ip := Policies(c)
+	return NewGuard(cache.NewLoginLimiter(rdb, scope, account, ip))
+}
+
+// NewGuard is a Guard over limiter (tests: loginlimittest.MemoryLimiter).
+func NewGuard(limiter cache.LoginLimiter) Guard {
+	return Guard{limiter: limiter}
+}
 
 // Locked refuses before any password is compared while the account or IP is locked, so guessing
 // during a lock learns nothing, not even with the right password.
-func Locked(ctx context.Context, limiter cache.LoginLimiter, account, ip string) error {
-	wait, err := limiter.Locked(ctx, account, ip)
+func (g Guard) Locked(ctx context.Context, account, ip string) error {
+	wait, err := g.limiter.Locked(ctx, account, ip)
 	if err != nil {
 		return err
 	}
@@ -47,8 +63,8 @@ func Locked(ctx context.Context, limiter cache.LoginLimiter, account, ip string)
 
 // Failed counts a wrong password (or an unknown account) and returns wrong, or the lock it
 // started.
-func Failed(ctx context.Context, limiter cache.LoginLimiter, account, ip string, wrong error) error {
-	wait, err := limiter.Fail(ctx, account, ip)
+func (g Guard) Failed(ctx context.Context, account, ip string, wrong error) error {
+	wait, err := g.limiter.Fail(ctx, account, ip)
 	if err != nil {
 		return err
 	}
@@ -60,8 +76,8 @@ func Failed(ctx context.Context, limiter cache.LoginLimiter, account, ip string,
 }
 
 // Succeeded clears the account's failures; a failure to clear them is only logged.
-func Succeeded(ctx context.Context, limiter cache.LoginLimiter, account string) {
-	if err := limiter.Succeed(ctx, account); err != nil {
+func (g Guard) Succeeded(ctx context.Context, account string) {
+	if err := g.limiter.Succeed(ctx, account); err != nil {
 		log.ZWarn(ctx, "clear password failures", err, "account", account)
 	}
 }

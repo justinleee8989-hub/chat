@@ -27,7 +27,6 @@ import (
 	"github.com/openimsdk/chat/pkg/common/constant"
 	"github.com/openimsdk/chat/pkg/common/db/dbutil"
 	admindb "github.com/openimsdk/chat/pkg/common/db/table/admin"
-	"github.com/openimsdk/chat/pkg/common/loginlimit"
 	"github.com/openimsdk/chat/pkg/common/mctx"
 	"github.com/openimsdk/chat/pkg/common/password"
 	"github.com/openimsdk/chat/pkg/eerrs"
@@ -178,25 +177,25 @@ func (o *adminServer) AdminUpdateInfo(ctx context.Context, req *admin.AdminUpdat
 // (cache.LoginLimiter, scope "admin").
 func (o *adminServer) Login(ctx context.Context, req *admin.LoginReq) (*admin.LoginResp, error) {
 	// The address first, before the account is looked up; the account once it is known.
-	if err := loginlimit.Locked(ctx, o.loginLimit, "", req.Ip); err != nil {
+	if err := o.loginLimit.Locked(ctx, "", req.Ip); err != nil {
 		return nil, err
 	}
 	a, err := o.Database.GetAdmin(ctx, req.Account)
 	if err != nil {
 		if dbutil.IsDBNotFound(err) {
 			// Guessing accounts from one address counts against that address.
-			return nil, loginlimit.Failed(ctx, o.loginLimit, "", req.Ip, eerrs.ErrAccountNotFound.Wrap())
+			return nil, o.loginLimit.Failed(ctx, "", req.Ip, eerrs.ErrAccountNotFound.Wrap())
 		}
 		return nil, err
 	}
 	// Admin accounts may share one user ID, so the account name is what is counted.
-	if err := loginlimit.Locked(ctx, o.loginLimit, a.Account, ""); err != nil {
+	if err := o.loginLimit.Locked(ctx, a.Account, ""); err != nil {
 		return nil, err
 	}
 	if !password.Verify(a.Password, req.Password) {
-		return nil, loginlimit.Failed(ctx, o.loginLimit, a.Account, req.Ip, eerrs.ErrPassword.Wrap())
+		return nil, o.loginLimit.Failed(ctx, a.Account, req.Ip, eerrs.ErrPassword.Wrap())
 	}
-	loginlimit.Succeeded(ctx, o.loginLimit, a.Account)
+	o.loginLimit.Succeeded(ctx, a.Account)
 	adminToken, err := o.CreateToken(ctx, &admin.CreateTokenReq{UserID: a.UserID, UserType: constant.AdminUser})
 	if err != nil {
 		return nil, err

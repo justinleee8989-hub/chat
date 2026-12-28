@@ -66,8 +66,8 @@ func (o *Account) UpdatePassword(ctx context.Context, userId string, password st
 }
 
 // HashLegacyPasswords hashes the passwords stored before they were hashed (dbutil.HashLegacyPasswords).
-func (o *Account) HashLegacyPasswords(ctx context.Context, hash func(string) (string, error)) error {
-	return dbutil.HashLegacyPasswords(ctx, o.coll, hash)
+func (o *Account) HashLegacyPasswords(ctx context.Context) error {
+	return dbutil.HashLegacyPasswords(ctx, o.coll)
 }
 
 func (o *Account) Delete(ctx context.Context, userIDs []string) error {

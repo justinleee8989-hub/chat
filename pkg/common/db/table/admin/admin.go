@@ -43,8 +43,8 @@ type AdminInterface interface {
 	Update(ctx context.Context, account string, update map[string]any) error
 	// ChangePassword stores newPassword as it is: the caller passes password.Hash of what was sent.
 	ChangePassword(ctx context.Context, userID string, newPassword string) error
-	// HashLegacyPasswords replaces the passwords stored before they were hashed by hash of them.
-	HashLegacyPasswords(ctx context.Context, hash func(string) (string, error)) error
+	// HashLegacyPasswords replaces the passwords stored before they were hashed by their hash.
+	HashLegacyPasswords(ctx context.Context) error
 	Delete(ctx context.Context, userIDs []string) error
 	Search(ctx context.Context, pagination pagination.Pagination) (int64, []*Admin, error)
 }

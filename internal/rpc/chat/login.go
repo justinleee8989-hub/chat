@@ -23,7 +23,6 @@ import (
 	"github.com/openimsdk/chat/pkg/common/constant"
 	"github.com/openimsdk/chat/pkg/common/db/dbutil"
 	chatdb "github.com/openimsdk/chat/pkg/common/db/table/chat"
-	"github.com/openimsdk/chat/pkg/common/loginlimit"
 	"github.com/openimsdk/chat/pkg/common/password"
 	"github.com/openimsdk/chat/pkg/eerrs"
 	"github.com/openimsdk/chat/pkg/protocol/chat"
@@ -523,7 +522,7 @@ func (o *chatSvr) Login(ctx context.Context, req *chat.LoginReq) (*chat.LoginRes
 	// A password sign-in checks the address first, before the account is looked up, and the
 	// account once it is known.
 	if req.Password != "" {
-		if err := loginlimit.Locked(ctx, o.loginLimit, "", req.Ip); err != nil {
+		if err := o.loginLimit.Locked(ctx, "", req.Ip); err != nil {
 			return nil, err
 		}
 	}
@@ -533,7 +532,7 @@ func (o *chatSvr) Login(ctx context.Context, req *chat.LoginReq) (*chat.LoginRes
 			notFound := eerrs.ErrAccountNotFound.WrapMsg("user unregistered")
 			if req.Password != "" {
 				// Guessing accounts from one address counts against that address.
-				return nil, loginlimit.Failed(ctx, o.loginLimit, "", req.Ip, notFound)
+				return nil, o.loginLimit.Failed(ctx, "", req.Ip, notFound)
 			}
 			return nil, notFound
 		}
@@ -567,7 +566,7 @@ func (o *chatSvr) Login(ctx context.Context, req *chat.LoginReq) (*chat.LoginRes
 		}
 	} else {
 		// While locked, even the right password is refused, so guessing learns nothing.
-		if err := loginlimit.Locked(ctx, o.loginLimit, credential.UserID, ""); err != nil {
+		if err := o.loginLimit.Locked(ctx, credential.UserID, ""); err != nil {
 			return nil, err
 		}
 		account, err := o.Database.TakeAccount(ctx, credential.UserID)
@@ -575,9 +574,9 @@ func (o *chatSvr) Login(ctx context.Context, req *chat.LoginReq) (*chat.LoginRes
 			return nil, err
 		}
 		if !password.Verify(account.Password, req.Password) {
-			return nil, loginlimit.Failed(ctx, o.loginLimit, credential.UserID, req.Ip, eerrs.ErrPassword.Wrap())
+			return nil, o.loginLimit.Failed(ctx, credential.UserID, req.Ip, eerrs.ErrPassword.Wrap())
 		}
-		loginlimit.Succeeded(ctx, o.loginLimit, credential.UserID)
+		o.loginLimit.Succeeded(ctx, credential.UserID)
 	}
 	twoStepCodeID, err := o.loginTwoStep(ctx, credential.UserID, req)
 	if err != nil {

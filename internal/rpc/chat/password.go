@@ -20,7 +20,6 @@ import (
 	"github.com/openimsdk/tools/errs"
 
 	"github.com/openimsdk/chat/pkg/common/constant"
-	"github.com/openimsdk/chat/pkg/common/loginlimit"
 	"github.com/openimsdk/chat/pkg/common/mctx"
 	"github.com/openimsdk/chat/pkg/common/password"
 	"github.com/openimsdk/chat/pkg/eerrs"
@@ -101,11 +100,11 @@ func (o *chatSvr) ChangePassword(ctx context.Context, req *chat.ChangePasswordRe
 	}
 	if userType != constant.AdminUser {
 		// The current password counts against the same limit as sign-in.
-		if err := loginlimit.Locked(ctx, o.loginLimit, req.UserID, ""); err != nil {
+		if err := o.loginLimit.Locked(ctx, req.UserID, ""); err != nil {
 			return nil, err
 		}
 		if !password.Verify(user.Password, req.CurrentPassword) {
-			return nil, loginlimit.Failed(ctx, o.loginLimit, req.UserID, "", eerrs.ErrPassword.WrapMsg("current password is wrong"))
+			return nil, o.loginLimit.Failed(ctx, req.UserID, "", eerrs.ErrPassword.WrapMsg("current password is wrong"))
 		}
 	}
 	if err := o.Database.UpdatePassword(ctx, req.UserID, req.NewPassword); err != nil {
@@ -123,5 +122,5 @@ func (o *chatSvr) endSessions(ctx context.Context, userID string) error {
 	if err := o.Admin.InvalidateToken(ctx, userID); err != nil {
 		return err
 	}
-	return o.imSessions.signOut(ctx, userID)
+	return o.imSessions.SignOut(ctx, userID)
 }

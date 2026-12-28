@@ -56,13 +56,12 @@ func Start(ctx context.Context, config *Config, client discovery.SvcDiscoveryReg
 		return err
 	}
 	var srv adminServer
-	accountPolicy, ipPolicy := loginlimit.Policies(config.RpcConfig.LoginLimit)
-	srv.loginLimit = cache.NewLoginLimiter(cache.FixedRedis(rdb), "admin", accountPolicy, ipPolicy)
+	srv.loginLimit = loginlimit.New(cache.FixedRedis(rdb), "admin", config.RpcConfig.LoginLimit)
 	srv.Database, err = database.NewAdminDatabase(mgocli, rdb)
 	if err != nil {
 		return err
 	}
-	if err := hashLegacyPasswords(ctx, srv.Database); err != nil {
+	if err := srv.Database.HashLegacyPasswords(ctx); err != nil {
 		return err
 	}
 	conn, err := client.GetConn(ctx, config.Discovery.RpcService.Chat, grpc.WithTransportCredentials(insecure.NewCredentials()), mw.GrpcClient())
@@ -97,16 +96,7 @@ type adminServer struct {
 	// AppUpdates is 热更新's storage and signature check (app-update.yml).
 	AppUpdates appUpdates
 	// loginLimit locks an admin account after repeated wrong passwords.
-	loginLimit cache.LoginLimiter
-}
-
-// hashLegacyPasswords hashes the admin passwords stored before passwords were hashed, once at
-// startup and before anyone signs in; bounded, so a stuck database fails the start instead of
-// hanging it.
-func hashLegacyPasswords(ctx context.Context, db database.AdminDatabaseInterface) error {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-	defer cancel()
-	return db.HashLegacyPasswords(ctx)
+	loginLimit loginlimit.Guard
 }
 
 func (o *adminServer) initAdmin(ctx context.Context, admins []string, imUserID string) error {

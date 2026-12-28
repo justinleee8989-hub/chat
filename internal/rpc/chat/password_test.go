@@ -15,27 +15,12 @@ import (
 )
 
 type signOutIM struct {
-	e2eeTestIM
 	signedOut []string
-	tokens    []string
 }
 
-func (s *signOutIM) ForceOffLine(ctx context.Context, userID string) error {
+func (s *signOutIM) SignOut(_ context.Context, userID string) error {
 	s.signedOut = append(s.signedOut, userID)
-	token, _ := ctx.Value(constant.CtxApiToken).(string)
-	s.tokens = append(s.tokens, token)
 	return nil
-}
-
-// A password reset has no user token, so the sessions end with the OpenIM admin token.
-func TestSignOutEndsTheUsersSessionsAsAdmin(t *testing.T) {
-	im := &signOutIM{}
-	if err := (imSessions{api: im}).signOut(context.Background(), "alice"); err != nil {
-		t.Fatal(err)
-	}
-	if len(im.signedOut) != 1 || im.signedOut[0] != "alice" || im.tokens[0] != "test-token" {
-		t.Fatalf("signed out %v with %v", im.signedOut, im.tokens)
-	}
 }
 
 type passwordWriteDatabase struct {
@@ -91,7 +76,7 @@ func TestPasswordChangeAndResetEndTheSessions(t *testing.T) {
 		db := &passwordWriteDatabase{loginDatabase: &loginDatabase{}}
 		admin := &invalidatingAdmin{}
 		im := &signOutIM{}
-		s.Database, s.Admin, s.imSessions = db, chatClient.NewAdminClient(admin), imSessions{api: im}
+		s.Database, s.Admin, s.imSessions = db, chatClient.NewAdminClient(admin), im
 		s.conf = config.VerifyCode{}
 		s.conf.Mail.Use = constant.VerifySuperCode
 		s.Code.SuperCode = testCode

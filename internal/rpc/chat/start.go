@@ -77,7 +77,7 @@ func Start(ctx context.Context, config *Config, client discovery.SvcDiscoveryReg
 	if err != nil {
 		return err
 	}
-	if err := hashLegacyPasswords(ctx, srv.Database); err != nil {
+	if err := srv.Database.HashLegacyPasswords(ctx); err != nil {
 		return err
 	}
 	srv.e2ee, err = database.NewE2EEDatabase(ctx, mgocli)
@@ -100,12 +100,11 @@ func Start(ctx context.Context, config *Config, client discovery.SvcDiscoveryReg
 		return redisutil.NewRedisClient(ctx, redisConfig)
 	}, 5*time.Second)
 	srv.e2eeCache = cache.NewE2EECache(rdb)
-	accountPolicy, ipPolicy := loginlimit.Policies(config.RpcConfig.LoginLimit)
-	srv.loginLimit = cache.NewLoginLimiter(rdb, "user", accountPolicy, ipPolicy)
+	srv.loginLimit = loginlimit.New(rdb, "user", config.RpcConfig.LoginLimit)
 	openIM := config.Share.OpenIM
 	imAPI := imapi.New(openIM.ApiURL, openIM.Secret, openIM.AdminUserID)
 	srv.e2eeIM = e2eeOpenIM{api: imAPI, url: openIM.ApiURL, admin: openIM.AdminUserID}
-	srv.imSessions = imSessions{api: imAPI}
+	srv.imSessions = imAPI
 	conn, err := client.GetConn(ctx, config.Discovery.RpcService.Admin, grpc.WithTransportCredentials(insecure.NewCredentials()), mw.GrpcClient())
 	if err != nil {
 		return err
@@ -129,6 +128,11 @@ func Start(ctx context.Context, config *Config, client discovery.SvcDiscoveryReg
 	return nil
 }
 
+// imSessions ends a user's OpenIM sessions (imapi.Caller.SignOut).
+type imSessions interface {
+	SignOut(ctx context.Context, userID string) error
+}
+
 type chatSvr struct {
 	chat.UnimplementedChatServer
 	conf               config.VerifyCode
@@ -150,16 +154,7 @@ type chatSvr struct {
 	// The super code may reset an account's encryption keys: anywhere but production (DEPLOY_ENV).
 	superCodeResets bool
 	// loginLimit locks password checks after repeated wrong passwords.
-	loginLimit cache.LoginLimiter
-}
-
-// hashLegacyPasswords hashes the user passwords stored before passwords were hashed, once at
-// startup and before anyone signs in; bounded, so a stuck database fails the start instead of
-// hanging it.
-func hashLegacyPasswords(ctx context.Context, db database.ChatDatabaseInterface) error {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-	defer cancel()
-	return db.HashLegacyPasswords(ctx)
+	loginLimit loginlimit.Guard
 }
 
 // productionEnv says whether this is the production deployment. Only an explicit test value of

@@ -15,6 +15,7 @@ import (
 	"github.com/openimsdk/chat/pkg/common/db/cache"
 	"github.com/openimsdk/chat/pkg/common/db/database"
 	chatdb "github.com/openimsdk/chat/pkg/common/db/table/chat"
+	"github.com/openimsdk/chat/pkg/common/loginlimit"
 	"github.com/openimsdk/chat/pkg/common/loginlimit/loginlimittest"
 	"github.com/openimsdk/chat/pkg/common/password"
 	"github.com/openimsdk/chat/pkg/eerrs"
@@ -68,7 +69,7 @@ func (a *loginAdmin) CreateToken(_ context.Context, req *adminpb.CreateTokenReq,
 func loginService() (*chatSvr, *loginDatabase, *loginlimittest.MemoryLimiter) {
 	db := &loginDatabase{}
 	limiter := loginlimittest.NewMemoryLimiter()
-	return &chatSvr{Database: db, Admin: chatClient.NewAdminClient(&loginAdmin{}), loginLimit: limiter, e2ee: &sessionStore{}}, db, limiter
+	return &chatSvr{Database: db, Admin: chatClient.NewAdminClient(&loginAdmin{}), loginLimit: loginlimit.NewGuard(limiter), e2ee: &sessionStore{}}, db, limiter
 }
 
 func TestLoginOfAnEncryptedAccountCreatesItsTokenPending(t *testing.T) {

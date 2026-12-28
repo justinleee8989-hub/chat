@@ -32,10 +32,11 @@ func TestPoliciesDefaultsAndOverrides(t *testing.T) {
 // The app reads errDlt of LoginLocked as a bare number of seconds.
 func TestLockedErrorCarriesTheSecondsAlone(t *testing.T) {
 	limiter := loginlimittest.NewMemoryLimiter()
+	guard := loginlimit.NewGuard(limiter)
 	wrong := eerrs.ErrPassword.Wrap()
 	var err error
 	for i := 0; i < limiter.Account.MaxFails; i++ {
-		err = loginlimit.Failed(context.Background(), limiter, "a", "", wrong)
+		err = guard.Failed(context.Background(), "a", "", wrong)
 	}
 	var code errs.CodeError
 	if !errors.As(err, &code) || code.Code() != eerrs.ErrLoginLocked.Code() {
@@ -44,11 +45,11 @@ func TestLockedErrorCarriesTheSecondsAlone(t *testing.T) {
 	if got := code.Detail(); got != "60" {
 		t.Fatalf("errDlt %q; want the seconds alone", got)
 	}
-	if err := loginlimit.Locked(context.Background(), limiter, "a", ""); !errors.As(err, &code) || code.Detail() != "60" {
+	if err := guard.Locked(context.Background(), "a", ""); !errors.As(err, &code) || code.Detail() != "60" {
 		t.Fatalf("Locked: %v", err)
 	}
 	limiter.Advance(time.Minute)
-	if err := loginlimit.Locked(context.Background(), limiter, "a", ""); err != nil {
+	if err := guard.Locked(context.Background(), "a", ""); err != nil {
 		t.Fatalf("after the lock: %v", err)
 	}
 }
