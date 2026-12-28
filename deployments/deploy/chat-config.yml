@@ -117,6 +117,13 @@ data:
       expire: 90
 
     secret: chat123
+    # Admin sign-in limit per admin account and per client IP, as loginLimit in chat-rpc-chat.yml.
+    loginLimit:
+      accountMaxFails: 0
+      ipMaxFails: 0
+      baseLockSeconds: 0
+      maxLockSeconds: 0
+      windowSeconds: 0
   chat-api-chat.yml: |
     api:
       # Listening IP; 0.0.0.0 means both internal and external IPs are listened to, default is recommended
@@ -138,7 +145,7 @@ data:
       validCount: 5
       uintTime: 86400
       maxCount: 10
-      superCode: "666666"
+      superCode: "" # fixed test code; only for test deployments (DEPLOY_ENV=test)
       len: 6
       phone:
         use: ""
@@ -162,3 +169,16 @@ data:
       secret: "23ztfSqsfQ8hKkHzHTl3Z4bvaxro0snjk5jwbp5p6Q3"
 
     allowRegister: true
+
+    # Password sign-in limit, counted in Redis. 0 takes the default (DefaultAccountLoginPolicy and
+    # DefaultIPLoginPolicy in pkg/common/db/cache/login_limit.go). An account locks after
+    # accountMaxFails wrong passwords, an IP after ipMaxFails; the first lock lasts baseLockSeconds
+    # and doubles with every further failure up to maxLockSeconds. Failures are forgotten
+    # windowSeconds after the last one, and an account's at once when it signs in. A locked sign-in
+    # gets error 20222 (LoginLocked) with the seconds to wait in errDlt.
+    loginLimit:
+      accountMaxFails: 0
+      ipMaxFails: 0
+      baseLockSeconds: 0
+      maxLockSeconds: 0
+      windowSeconds: 0

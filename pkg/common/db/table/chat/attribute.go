@@ -65,6 +65,8 @@ type AttributeInterface interface {
 	TakeAccount(ctx context.Context, account string) (*Attribute, error)
 	Take(ctx context.Context, userID string) (*Attribute, error)
 	SearchNormalUser(ctx context.Context, keyword string, forbiddenID []string, gender int32, pagination pagination.Pagination) (int64, []*Attribute, error)
+	// SearchExactUser finds users whose user ID, account or phone number equals keyword.
+	SearchExactUser(ctx context.Context, keyword string, forbiddenID []string, gender int32, pagination pagination.Pagination) (int64, []*Attribute, error)
 	SearchUser(ctx context.Context, keyword string, userIDs []string, genders []int32, pagination pagination.Pagination) (int64, []*Attribute, error)
 	Delete(ctx context.Context, userIDs []string) error
 	// FindDueDeletion lists accounts whose DeleteTime has come.

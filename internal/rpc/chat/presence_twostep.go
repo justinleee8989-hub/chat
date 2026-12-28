@@ -12,6 +12,7 @@ import (
 	"github.com/openimsdk/chat/pkg/common/constant"
 	chatdb "github.com/openimsdk/chat/pkg/common/db/table/chat"
 	"github.com/openimsdk/chat/pkg/common/mctx"
+	"github.com/openimsdk/chat/pkg/common/password"
 	"github.com/openimsdk/chat/pkg/eerrs"
 	"github.com/openimsdk/chat/pkg/protocol/chat"
 )
@@ -106,7 +107,7 @@ func (o *chatSvr) SetTwoStep(ctx context.Context, req *chat.SetTwoStepReq) (*cha
 	if err != nil {
 		return nil, err
 	}
-	if account.Password == req.Password {
+	if password.Verify(account.Password, req.Password) {
 		return nil, eerrs.ErrTwoStepSame.Wrap()
 	}
 	attribute, err := o.Database.TakeAttributeByUserID(ctx, userID)

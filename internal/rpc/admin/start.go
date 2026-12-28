@@ -10,9 +10,11 @@ import (
 	"github.com/openimsdk/chat/pkg/appupdate"
 	"github.com/openimsdk/chat/pkg/common/config"
 	"github.com/openimsdk/chat/pkg/common/constant"
+	"github.com/openimsdk/chat/pkg/common/db/cache"
 	"github.com/openimsdk/chat/pkg/common/db/database"
 	"github.com/openimsdk/chat/pkg/common/db/dbutil"
 	"github.com/openimsdk/chat/pkg/common/db/table/admin"
+	"github.com/openimsdk/chat/pkg/common/loginlimit"
 	"github.com/openimsdk/chat/pkg/common/tokenverify"
 	adminpb "github.com/openimsdk/chat/pkg/protocol/admin"
 	"github.com/openimsdk/chat/pkg/protocol/chat"
@@ -54,8 +56,12 @@ func Start(ctx context.Context, config *Config, client discovery.SvcDiscoveryReg
 		return err
 	}
 	var srv adminServer
+	srv.loginLimit = loginlimit.New(cache.FixedRedis(rdb), "admin", config.RpcConfig.LoginLimit)
 	srv.Database, err = database.NewAdminDatabase(mgocli, rdb)
 	if err != nil {
+		return err
+	}
+	if err := srv.Database.HashLegacyPasswords(ctx); err != nil {
 		return err
 	}
 	conn, err := client.GetConn(ctx, config.Discovery.RpcService.Chat, grpc.WithTransportCredentials(insecure.NewCredentials()), mw.GrpcClient())
@@ -89,6 +95,8 @@ type adminServer struct {
 	Token    *tokenverify.Token
 	// AppUpdates is 热更新's storage and signature check (app-update.yml).
 	AppUpdates appUpdates
+	// loginLimit locks an admin account after repeated wrong passwords.
+	loginLimit loginlimit.Guard
 }
 
 func (o *adminServer) initAdmin(ctx context.Context, admins []string, imUserID string) error {

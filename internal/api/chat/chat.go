@@ -15,8 +15,6 @@
 package chat
 
 import (
-	"github.com/openimsdk/chat/pkg/common/messageextras"
-	"github.com/redis/go-redis/v9"
 	"io"
 	"sync"
 	"time"
@@ -26,9 +24,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/openimsdk/chat/pkg/common/apistruct"
+	"github.com/openimsdk/chat/pkg/common/constant"
 	"github.com/openimsdk/chat/pkg/common/imapi"
 	"github.com/openimsdk/chat/pkg/common/mctx"
+	"github.com/openimsdk/chat/pkg/common/messageextras"
 	"github.com/openimsdk/chat/pkg/common/rtcauthority"
+	"github.com/openimsdk/chat/pkg/eerrs"
 	"github.com/openimsdk/chat/pkg/protocol/admin"
 	chatpb "github.com/openimsdk/chat/pkg/protocol/chat"
 	constantpb "github.com/openimsdk/protocol/constant"
@@ -37,6 +38,7 @@ import (
 	"github.com/openimsdk/tools/apiresp"
 	"github.com/openimsdk/tools/errs"
 	"github.com/openimsdk/tools/log"
+	"github.com/redis/go-redis/v9"
 )
 
 func New(chatClient chatpb.ChatClient, adminClient admin.AdminClient, imApiCaller imapi.CallerInterface, api *util.Api) *Api {
@@ -202,12 +204,13 @@ func (o *Api) Login(c *gin.Context) {
 		apiresp.GinError(c, err)
 		return
 	}
-	if deferIM {
+	// A pending sign-in never gets its IM token here, whatever it asked: only after approval.
+	if deferIM || resp.ApprovalRequired {
 		if err := o.grantIMToken(c, resp.UserID, req.Platform, resp.ChatToken); err != nil {
 			apiresp.GinError(c, err)
 			return
 		}
-		apiresp.GinSuccess(c, &apistruct.LoginResp{UserID: resp.UserID, ChatToken: resp.ChatToken, DeletionCanceled: resp.DeletionCanceled})
+		apiresp.GinSuccess(c, &apistruct.LoginResp{UserID: resp.UserID, ChatToken: resp.ChatToken, DeletionCanceled: resp.DeletionCanceled, ApprovalRequired: resp.ApprovalRequired})
 		return
 	}
 	imToken, err := o.userIMToken(c, resp.UserID, req.Platform)
@@ -227,29 +230,9 @@ func (o *Api) ResetPassword(c *gin.Context) {
 	a2r.Call(c, chatpb.ChatClient.ResetPassword, o.chatClient)
 }
 
+// ChangePassword: chat-rpc also signs the user out of OpenIM, as it does after a reset.
 func (o *Api) ChangePassword(c *gin.Context) {
-	req, err := a2r.ParseRequest[chatpb.ChangePasswordReq](c)
-	if err != nil {
-		apiresp.GinError(c, err)
-		return
-	}
-	resp, err := o.chatClient.ChangePassword(c, req)
-	if err != nil {
-		apiresp.GinError(c, err)
-		return
-	}
-
-	imToken, err := o.imApiCaller.ImAdminTokenWithDefaultAdmin(c)
-	if err != nil {
-		apiresp.GinError(c, err)
-		return
-	}
-	err = o.imApiCaller.ForceOffLine(mctx.WithApiToken(c, imToken), req.UserID)
-	if err != nil {
-		apiresp.GinError(c, err)
-		return
-	}
-	apiresp.GinSuccess(c, resp)
+	a2r.Call(c, chatpb.ChatClient.ChangePassword, o.chatClient)
 }
 
 // ################## USER ##################
@@ -392,8 +375,14 @@ func (o *Api) SearchFriend(c *gin.Context) {
 		apiresp.GinError(c, err)
 		return
 	}
-	if req.UserID == "" {
-		req.UserID = mctx.GetOpUserID(c)
+	viewer, userType, err := mctx.Check(c)
+	if err != nil {
+		apiresp.GinError(c, err)
+		return
+	}
+	// Only the admin panel may look at someone else's friends; a user always searches their own.
+	if userType != constant.AdminUser || req.UserID == "" {
+		req.UserID = viewer
 	}
 	imToken, err := o.imApiCaller.ImAdminTokenWithDefaultAdmin(c)
 	if err != nil {
@@ -428,6 +417,27 @@ func (o *Api) PageApplicationVersion(c *gin.Context) {
 
 func (o *Api) E2EEDeviceFind(c *gin.Context) {
 	e2eeCall(c, chatpb.ChatClient.E2EEDeviceFind, o.chatClient)
+}
+
+// E2EESessionApprove approves the caller's own pending sign-in: the token it names is the one
+// this request carries, never one from the body.
+func (o *Api) E2EESessionApprove(c *gin.Context) {
+	req, err := a2r.ParseRequestNotCheck[chatpb.E2EESessionApproveReq](c)
+	if err != nil {
+		apiresp.GinError(c, eerrs.RedactE2EEError(err))
+		return
+	}
+	req.Token = c.GetHeader("token")
+	if err := req.Check(); err != nil {
+		apiresp.GinError(c, eerrs.RedactE2EEError(err))
+		return
+	}
+	resp, err := o.chatClient.E2EESessionApprove(c, req)
+	if err != nil {
+		apiresp.GinError(c, eerrs.RedactE2EEError(err))
+		return
+	}
+	apiresp.GinSuccess(c, e2eeJSONResponse(resp))
 }
 
 func (o *Api) E2EEDeviceRegister(c *gin.Context) {

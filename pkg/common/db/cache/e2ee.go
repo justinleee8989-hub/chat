@@ -15,12 +15,9 @@ package cache
 
 import (
 	"context"
-	"sync/atomic"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/openimsdk/tools/errs"
-	"github.com/openimsdk/tools/log"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -47,55 +44,16 @@ type E2EECache interface {
 }
 
 type e2eeCache struct {
-	// Set once Redis is reachable; it never goes back to nil.
-	redis atomic.Pointer[redisClient]
+	redis *SharedRedis
 }
 
-type redisClient struct{ redis.UniversalClient }
-
-func NewE2EECache(rdb redis.UniversalClient) E2EECache {
-	c := &e2eeCache{}
-	if rdb != nil {
-		c.redis.Store(&redisClient{rdb})
-	}
-	return c
-}
-
-// ConnectE2EECache connects now or, if Redis is not up yet, keeps retrying in the
-// background until ctx ends. Until then every operation fails closed, as before;
-// afterwards the limits work without restarting the service.
-func ConnectE2EECache(ctx context.Context, connect func(context.Context) (redis.UniversalClient, error), retry time.Duration) E2EECache {
-	c := &e2eeCache{}
-	rdb, err := connect(ctx)
-	if err == nil {
-		c.redis.Store(&redisClient{rdb})
-		return c
-	}
-	log.ZWarn(ctx, "E2EE Redis unavailable at startup; retrying", err)
-	go func() {
-		ticker := time.NewTicker(retry)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-			}
-			if rdb, err := connect(ctx); err == nil {
-				c.redis.Store(&redisClient{rdb})
-				log.ZInfo(ctx, "E2EE Redis connected")
-				return
-			}
-		}
-	}()
-	return c
+// NewE2EECache keeps E2EE limits and directories in the shared Redis.
+func NewE2EECache(rdb *SharedRedis) E2EECache {
+	return &e2eeCache{redis: rdb}
 }
 
 func (c *e2eeCache) client() redis.UniversalClient {
-	if held := c.redis.Load(); held != nil {
-		return held.UniversalClient
-	}
-	return nil
+	return c.redis.Client()
 }
 
 func (c *e2eeCache) reserve(ctx context.Context, key string, count, limit int) (bool, error) {

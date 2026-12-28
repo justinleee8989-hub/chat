@@ -16,6 +16,7 @@ package admin
 
 import (
 	"context"
+	"regexp"
 
 	"github.com/openimsdk/tools/db/mongoutil"
 	"github.com/openimsdk/tools/db/pagination"
@@ -90,9 +91,10 @@ func (o *InvitationRegister) Search(ctx context.Context, keyword string, state i
 		filter["invitation_code"] = bson.M{"$in": codes}
 	}
 	if keyword != "" {
+		pattern := regexp.QuoteMeta(keyword)
 		filter["$or"] = []bson.M{
-			{"invitation_code": bson.M{"$regex": keyword, "$options": "i"}},
-			{"user_id": bson.M{"$regex": keyword, "$options": "i"}},
+			{"invitation_code": bson.M{"$regex": pattern, "$options": "i"}},
+			{"user_id": bson.M{"$regex": pattern, "$options": "i"}},
 		}
 	}
 	return mongoutil.FindPage[*admindb.InvitationRegister](ctx, o.coll, filter, pagination)

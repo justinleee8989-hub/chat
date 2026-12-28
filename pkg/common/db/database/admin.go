@@ -16,26 +16,35 @@ package database
 
 import (
 	"context"
-	"go.mongodb.org/mongo-driver/bson/primitive"
+	"maps"
 	"time"
 
-	"github.com/openimsdk/chat/pkg/common/db/cache"
 	"github.com/openimsdk/protocol/constant"
 	"github.com/openimsdk/tools/db/mongoutil"
 	"github.com/openimsdk/tools/db/pagination"
 	"github.com/openimsdk/tools/db/tx"
+	"github.com/openimsdk/tools/errs"
 	"github.com/redis/go-redis/v9"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 
+	chatconstant "github.com/openimsdk/chat/pkg/common/constant"
+	"github.com/openimsdk/chat/pkg/common/db/cache"
 	"github.com/openimsdk/chat/pkg/common/db/model/admin"
 	admindb "github.com/openimsdk/chat/pkg/common/db/table/admin"
+	"github.com/openimsdk/chat/pkg/common/password"
 )
 
 type AdminDatabaseInterface interface {
 	GetAdmin(ctx context.Context, account string) (*admindb.Admin, error)
 	GetAdminUserID(ctx context.Context, userID string) (*admindb.Admin, error)
+	// UpdateAdmin, ChangePassword and AddAdminAccount take the password the client sent and store
+	// only password.Hash of it.
 	UpdateAdmin(ctx context.Context, userID string, update map[string]any) error
 	ChangePassword(ctx context.Context, userID string, newPassword string) error
 	AddAdminAccount(ctx context.Context, admin []*admindb.Admin) error
+	// HashLegacyPasswords hashes the passwords stored before they were hashed; a one-off step at
+	// startup.
+	HashLegacyPasswords(ctx context.Context) error
 	DelAdminAccount(ctx context.Context, userIDs []string) error
 	SearchAdminAccount(ctx context.Context, pagination pagination.Pagination) (int64, []*admindb.Admin, error)
 	CreateApplet(ctx context.Context, applets []*admindb.Applet) error
@@ -76,8 +85,12 @@ type AdminDatabaseInterface interface {
 	DelUserLimitLogin(ctx context.Context, ms []*admindb.LimitUserLoginIP) error
 	CountLimitUserLoginIP(ctx context.Context, userID string) (uint32, error)
 	GetLimitUserLoginIP(ctx context.Context, userID string, ip string) (*admindb.LimitUserLoginIP, error)
-	CacheToken(ctx context.Context, userID string, token string, expire time.Duration) error
+	// CacheToken stores a new token in its first state (NormalToken, or PendingChatToken).
+	CacheToken(ctx context.Context, userID string, token string, expire time.Duration, state int) error
 	GetTokens(ctx context.Context, userID string) (map[string]int32, error)
+	// ApproveToken moves a pending token (PendingChatToken) to NormalToken; approved says
+	// whether it is normal now.
+	ApproveToken(ctx context.Context, userID string, token string) (approved bool, err error)
 	DeleteToken(ctx context.Context, userID string) error
 	LatestVersion(ctx context.Context, platform string) (*admindb.Application, error)
 	AddVersion(ctx context.Context, val *admindb.Application) error
@@ -179,15 +192,53 @@ func (o *AdminDatabase) GetAdminUserID(ctx context.Context, userID string) (*adm
 }
 
 func (o *AdminDatabase) UpdateAdmin(ctx context.Context, userID string, update map[string]any) error {
+	if sent, ok := update["password"]; ok {
+		hash, err := hashSent(sent)
+		if err != nil {
+			return err
+		}
+		// A copy: the caller's map keeps what it holds.
+		stored := maps.Clone(update)
+		stored["password"] = hash
+		update = stored
+	}
 	return o.admin.Update(ctx, userID, update)
 }
 
 func (o *AdminDatabase) ChangePassword(ctx context.Context, userID string, newPassword string) error {
-	return o.admin.ChangePassword(ctx, userID, newPassword)
+	hash, err := password.Hash(newPassword)
+	if err != nil {
+		return err
+	}
+	return o.admin.ChangePassword(ctx, userID, hash)
 }
 
 func (o *AdminDatabase) AddAdminAccount(ctx context.Context, admins []*admindb.Admin) error {
-	return o.admin.Create(ctx, admins)
+	stored := make([]*admindb.Admin, len(admins))
+	for i, a := range admins {
+		copied := *a
+		hash, err := password.Hash(copied.Password)
+		if err != nil {
+			return err
+		}
+		copied.Password = hash
+		stored[i] = &copied
+	}
+	return o.admin.Create(ctx, stored)
+}
+
+func (o *AdminDatabase) HashLegacyPasswords(ctx context.Context) error {
+	return o.admin.HashLegacyPasswords(ctx)
+}
+
+// hashSent is password.Hash of a password field of an update; anything but a string is refused,
+// so no value reaches the database unhashed.
+func hashSent(sent any) (string, error) {
+	s, ok := sent.(string)
+	if !ok {
+		return "", errs.ErrArgs.WrapMsg("password is not a string")
+	}
+	return password.Hash(s)
 }
 
 func (o *AdminDatabase) DelAdminAccount(ctx context.Context, userIDs []string) error {
@@ -350,14 +401,14 @@ func (o *AdminDatabase) GetLimitUserLoginIP(ctx context.Context, userID string, 
 	return o.limitUserLoginIP.Take(ctx, userID, ip)
 }
 
-func (o *AdminDatabase) CacheToken(ctx context.Context, userID string, token string, expire time.Duration) error {
-	isSet, err := o.cache.AddTokenFlagNXEx(ctx, userID, token, constant.NormalToken, expire)
+func (o *AdminDatabase) CacheToken(ctx context.Context, userID string, token string, expire time.Duration, state int) error {
+	isSet, err := o.cache.AddTokenFlagNXEx(ctx, userID, token, state, expire)
 	if err != nil {
 		return err
 	}
 	if !isSet {
 		// already exists, update
-		if err = o.cache.AddTokenFlag(ctx, userID, token, constant.NormalToken); err != nil {
+		if err = o.cache.AddTokenFlag(ctx, userID, token, state); err != nil {
 			return err
 		}
 	}
@@ -366,6 +417,10 @@ func (o *AdminDatabase) CacheToken(ctx context.Context, userID string, token str
 
 func (o *AdminDatabase) GetTokens(ctx context.Context, userID string) (map[string]int32, error) {
 	return o.cache.GetTokensWithoutError(ctx, userID)
+}
+
+func (o *AdminDatabase) ApproveToken(ctx context.Context, userID string, token string) (bool, error) {
+	return o.cache.ApproveToken(ctx, userID, token, chatconstant.PendingChatToken, constant.NormalToken)
 }
 
 func (o *AdminDatabase) DeleteToken(ctx context.Context, userID string) error {

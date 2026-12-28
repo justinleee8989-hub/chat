@@ -3,7 +3,9 @@ package chat
 import (
 	"context"
 	"crypto/ecdh"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"time"
@@ -59,6 +61,40 @@ func (k *e2eeAuditKeyring) open(key chatdb.E2EEGroupKey) ([]byte, error) {
 		return nil, err
 	}
 	return openE2EE(k.keys[key.AuditKeyVersion], info, key.AuditWrap)
+}
+
+// openPut opens the audit copy of a group key being stored. Only a copy that opens with the
+// audit private key, under this conversation, version and audit key version, and holds a
+// 32-byte key is accepted: a modified client cannot pass filler of the right length and so
+// leave the group out of audits. The caller clears the returned key when done.
+func (k *e2eeAuditKeyring) openPut(conversationID string, version, auditKeyVersion int64, auditWrap []byte) ([]byte, error) {
+	groupKey, err := k.open(chatdb.E2EEGroupKey{ConversationID: conversationID, Version: version, AuditKeyVersion: auditKeyVersion, AuditWrap: auditWrap})
+	if err != nil || len(groupKey) != e2eeKeySize {
+		clear(groupKey)
+		return nil, errs.ErrArgs.WrapMsg("audit copy does not open")
+	}
+	return groupKey, nil
+}
+
+// e2eeGroupKeyCommitLabel is the message of a group key's commitment.
+const e2eeGroupKeyCommitLabel = "xim-group-key-commit-v1"
+
+// groupKeyCommitment is HMAC-SHA256 keyed with the 32-byte group key over the ASCII bytes of
+// "xim-group-key-commit-v1"; the result is 32 bytes. Members check it against the key in their
+// own copy, and the server against the key in the audit copy, so every copy is the same key.
+func groupKeyCommitment(groupKey []byte) []byte {
+	mac := hmac.New(sha256.New, groupKey)
+	mac.Write([]byte(e2eeGroupKeyCommitLabel))
+	return mac.Sum(nil)
+}
+
+// checkGroupKeyCommitment compares a put's commitment (required by E2EEKeyGroupPutReq.Check)
+// with the key opened from its audit copy.
+func checkGroupKeyCommitment(groupKey, commitment []byte) error {
+	if !hmac.Equal(groupKeyCommitment(groupKey), commitment) {
+		return errs.ErrArgs.WrapMsg("group key commitment does not match the audit copy")
+	}
+	return nil
 }
 
 func (o *chatSvr) E2EEAuditCreate(ctx context.Context, req *chatpb.E2EEAuditCreateReq) (*chatpb.E2EEAuditCreateResp, error) {

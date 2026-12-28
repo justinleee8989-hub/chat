@@ -83,8 +83,28 @@ func (o *AdminClient) CheckNilOrAdmin(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
-func (o *AdminClient) CreateToken(ctx context.Context, userID string, userType int32) (*admin.CreateTokenResp, error) {
-	return o.client.CreateToken(ctx, &admin.CreateTokenReq{UserID: userID, UserType: userType})
+// CreateToken makes a chat token in its first state: NormalToken, or PendingChatToken for a
+// sign-in that waits for approval by one of the account's devices.
+func (o *AdminClient) CreateToken(ctx context.Context, userID string, userType int32, state int32) (*admin.CreateTokenResp, error) {
+	return o.client.CreateToken(ctx, &admin.CreateTokenReq{UserID: userID, UserType: userType, State: state})
+}
+
+// TokenStates is the state of each of the user's chat tokens.
+func (o *AdminClient) TokenStates(ctx context.Context, userID string) (map[string]int32, error) {
+	resp, err := o.client.GetUserToken(ctx, &admin.GetUserTokenReq{UserID: userID})
+	if err != nil {
+		return nil, err
+	}
+	return resp.TokensMap, nil
+}
+
+// ApproveToken moves a pending chat token to normal; approved says whether it is normal now.
+func (o *AdminClient) ApproveToken(ctx context.Context, userID string, token string) (bool, error) {
+	resp, err := o.client.ApproveToken(ctx, &admin.ApproveTokenReq{UserID: userID, Token: token})
+	if err != nil {
+		return false, err
+	}
+	return resp.Approved, nil
 }
 
 func (o *AdminClient) GetDefaultFriendUserID(ctx context.Context) ([]string, error) {

@@ -66,6 +66,10 @@ func (r *E2EEKeyGroupPutReq) Check() error {
 	if r == nil || !validE2EEID(r.DeviceID) || !validE2EEConversation(r.ConversationID) || r.Version < 1 || r.AuditKeyVersion < 1 || len(r.AuditWrap) != E2EEGroupKeyCopySize {
 		return errs.ErrArgs.WrapMsg("invalid group key")
 	}
+	// Every new version commits to its key (HMAC-SHA256, 32 bytes): see E2EEKeyGroupPut.
+	if len(r.KeyCommitment) != 32 {
+		return errs.ErrArgs.WrapMsg("invalid group key commitment")
+	}
 	switch r.Reason {
 	case "create", "remove", "revoke":
 	default:

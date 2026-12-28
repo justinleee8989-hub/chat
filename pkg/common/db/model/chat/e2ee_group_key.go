@@ -141,6 +141,20 @@ func (s *E2EEGroupKeys) InsertGroupKey(ctx context.Context, key chat.E2EEGroupKe
 	return err == nil, errs.Wrap(err)
 }
 
+func (s *E2EEGroupKeys) AddGroupKeyMembers(ctx context.Context, conversationID string, version int64, members []chat.E2EEGroupKeyMember) error {
+	for _, member := range members {
+		// Only when the account is not listed yet: its first copy's AEK version is the one a later
+		// rotation is compared with (rekey).
+		_, err := s.keys.UpdateOne(ctx,
+			bson.M{"conversation_id": conversationID, "version": version, "members.user_id": bson.M{"$ne": member.UserID}},
+			bson.M{"$push": bson.M{"members": member}})
+		if err != nil {
+			return errs.Wrap(err)
+		}
+	}
+	return nil
+}
+
 func (s *E2EEGroupKeys) PutWraps(ctx context.Context, wraps []chat.E2EEGroupKeyWrap) error {
 	if len(wraps) == 0 {
 		return nil

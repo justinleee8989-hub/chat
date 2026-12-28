@@ -7,8 +7,10 @@ WORKDIR /openim-chat
 RUN apk add --no-cache upx
 RUN go install github.com/magefile/mage@latest
 
-COPY . .
+# Modules first, so a source change reuses the downloaded dependencies.
+COPY go.mod go.sum ./
 RUN go mod download
+COPY . .
 RUN RELEASE=${RELEASE} COMPRESS=${COMPRESS} mage build
 RUN mage -compile ./mage -ldflags "-s -w"
 

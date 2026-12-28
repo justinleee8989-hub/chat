@@ -26,7 +26,7 @@ func TestE2EEReportBudgetIsAtomicPerUser(t *testing.T) {
 	t.Cleanup(func() { _ = rdb.Close() })
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	limiter := NewE2EECache(rdb)
+	limiter := NewE2EECache(FixedRedis(rdb))
 	owner := uuid.NewString()
 	var accepted atomic.Int32
 	var workers sync.WaitGroup

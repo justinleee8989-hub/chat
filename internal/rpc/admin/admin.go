@@ -28,6 +28,7 @@ import (
 	"github.com/openimsdk/chat/pkg/common/db/dbutil"
 	admindb "github.com/openimsdk/chat/pkg/common/db/table/admin"
 	"github.com/openimsdk/chat/pkg/common/mctx"
+	"github.com/openimsdk/chat/pkg/common/password"
 	"github.com/openimsdk/chat/pkg/eerrs"
 	"github.com/openimsdk/chat/pkg/protocol/admin"
 )
@@ -41,9 +42,9 @@ func (o *adminServer) GetAdminInfo(ctx context.Context, req *admin.GetAdminInfoR
 	if err != nil {
 		return nil, err
 	}
+	// Never the stored password, not even its hash.
 	return &admin.GetAdminInfoResp{
 		Account:    a.Account,
-		Password:   a.Password,
 		FaceURL:    a.FaceURL,
 		Nickname:   a.Nickname,
 		UserID:     a.UserID,
@@ -58,7 +59,7 @@ func (o *adminServer) ChangeAdminPassword(ctx context.Context, req *admin.Change
 		return nil, err
 	}
 
-	if user.Password != req.CurrentPassword {
+	if !password.Verify(user.Password, req.CurrentPassword) {
 		return nil, errs.ErrInternalServer.WrapMsg("password error")
 	}
 
@@ -172,17 +173,29 @@ func (o *adminServer) AdminUpdateInfo(ctx context.Context, req *admin.AdminUpdat
 	return resp, nil
 }
 
+// Login limits wrong passwords per admin account and per client address, like user sign-in
+// (cache.LoginLimiter, scope "admin").
 func (o *adminServer) Login(ctx context.Context, req *admin.LoginReq) (*admin.LoginResp, error) {
+	// The address first, before the account is looked up; the account once it is known.
+	if err := o.loginLimit.Locked(ctx, "", req.Ip); err != nil {
+		return nil, err
+	}
 	a, err := o.Database.GetAdmin(ctx, req.Account)
 	if err != nil {
 		if dbutil.IsDBNotFound(err) {
-			return nil, eerrs.ErrAccountNotFound.Wrap()
+			// Guessing accounts from one address counts against that address.
+			return nil, o.loginLimit.Failed(ctx, "", req.Ip, eerrs.ErrAccountNotFound.Wrap())
 		}
 		return nil, err
 	}
-	if a.Password != req.Password {
-		return nil, eerrs.ErrPassword.Wrap()
+	// Admin accounts may share one user ID, so the account name is what is counted.
+	if err := o.loginLimit.Locked(ctx, a.Account, ""); err != nil {
+		return nil, err
 	}
+	if !password.Verify(a.Password, req.Password) {
+		return nil, o.loginLimit.Failed(ctx, a.Account, req.Ip, eerrs.ErrPassword.Wrap())
+	}
+	o.loginLimit.Succeeded(ctx, a.Account)
 	adminToken, err := o.CreateToken(ctx, &admin.CreateTokenReq{UserID: a.UserID, UserType: constant.AdminUser})
 	if err != nil {
 		return nil, err

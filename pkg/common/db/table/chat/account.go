@@ -35,6 +35,9 @@ type AccountInterface interface {
 	Create(ctx context.Context, accounts ...*Account) error
 	Take(ctx context.Context, userId string) (*Account, error)
 	Update(ctx context.Context, userID string, data map[string]any) error
+	// UpdatePassword stores password as it is: the caller passes password.Hash of what was sent.
 	UpdatePassword(ctx context.Context, userId string, password string) error
+	// HashLegacyPasswords replaces the passwords stored before they were hashed by their hash.
+	HashLegacyPasswords(ctx context.Context) error
 	Delete(ctx context.Context, userIDs []string) error
 }

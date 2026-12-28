@@ -257,6 +257,17 @@ func (o *chatSvr) E2EEKeyGroupPut(ctx context.Context, req *chatpb.E2EEKeyGroupP
 	} else if req.AuditKeyVersion != version {
 		return nil, eerrs.ErrKeyVersionStale
 	}
+	// The audit copy must really be a group key sealed to the audit key, and the same key the
+	// commitment (so the members' copies) commits to.
+	groupKey, err := o.audit.openPut(req.ConversationID, req.Version, req.AuditKeyVersion, req.AuditWrap)
+	if err != nil {
+		return nil, err
+	}
+	err = checkGroupKeyCommitment(groupKey, req.KeyCommitment)
+	clear(groupKey)
+	if err != nil {
+		return nil, err
+	}
 	view, err := o.groupKeyView(ctx, userID, req.DeviceID, req.ConversationID)
 	if err != nil {
 		return nil, err
@@ -299,7 +310,7 @@ func (o *chatSvr) E2EEKeyGroupPut(ctx context.Context, req *chatpb.E2EEKeyGroupP
 	}
 	inserted, err := o.groupKeys.InsertGroupKey(ctx, chatdb.E2EEGroupKey{
 		ConversationID: req.ConversationID, Version: req.Version, CreatedBy: userID, CreatedDevice: req.DeviceID, Reason: req.Reason,
-		AuditKeyVersion: req.AuditKeyVersion, AuditWrap: req.AuditWrap, Members: members, CreatedAt: time.Now().UTC(),
+		AuditKeyVersion: req.AuditKeyVersion, AuditWrap: req.AuditWrap, KeyCommitment: req.KeyCommitment, Members: members, CreatedAt: time.Now().UTC(),
 	})
 	if err != nil {
 		return nil, err
@@ -332,6 +343,18 @@ func (o *chatSvr) E2EEKeyGroupAdd(ctx context.Context, req *chatpb.E2EEKeyGroupA
 		account, ok := view.accounts[c.UserID]
 		if !ok || !view.members[c.UserID] || c.AEKVersion != account.Current().Version || view.latest == nil || c.Version > view.latest.Version {
 			return nil, eerrs.ErrGroupKeyMembers
+		}
+	}
+	// A member who joined after a version was made holds it too: list them on it (before the copy
+	// is stored), so that their leaving or rotating their AEK makes a new version (rekey), as for
+	// the members it was made for.
+	added := map[int64][]chatdb.E2EEGroupKeyMember{}
+	for _, c := range copies {
+		added[c.Version] = append(added[c.Version], chatdb.E2EEGroupKeyMember{UserID: c.UserID, AEKVersion: c.AEKVersion})
+	}
+	for version, members := range added {
+		if err := o.groupKeys.AddGroupKeyMembers(ctx, req.ConversationID, version, members); err != nil {
+			return nil, err
 		}
 	}
 	if err := o.groupKeys.PutWraps(ctx, copies); err != nil {
@@ -385,6 +408,9 @@ func (o *chatSvr) E2EEKeyGroupList(ctx context.Context, req *chatpb.E2EEKeyGroup
 		}
 		resp.Copies = append(resp.Copies, &chatpb.E2EEGroupKeyCopy{ConversationID: wrap.ConversationID, UserID: wrap.UserID, Version: wrap.Version, AekVersion: wrap.AEKVersion, Wrap: wrap.Wrap})
 	}
+	if err := o.withCommitments(ctx, resp.Copies); err != nil {
+		return nil, err
+	}
 	return resp, nil
 }
 
@@ -432,4 +458,30 @@ func (o *chatSvr) notifyGroupKey(ctx context.Context, conversationID string, ver
 			}
 		}
 	}()
+}
+
+// withCommitments fills in each copy's key commitment from its version's record, so members can
+// check that their copy holds the key the audit copy holds. Every stored version has one
+// (E2EEKeyGroupPut requires it).
+func (o *chatSvr) withCommitments(ctx context.Context, copies []*chatpb.E2EEGroupKeyCopy) error {
+	versions := map[string][]int64{}
+	for _, c := range copies {
+		versions[c.ConversationID] = append(versions[c.ConversationID], c.Version)
+	}
+	commitments := map[string]map[int64][]byte{}
+	for conversationID, list := range versions {
+		keys, err := o.groupKeys.GroupKeys(ctx, conversationID, list)
+		if err != nil {
+			return err
+		}
+		byVersion := map[int64][]byte{}
+		for _, key := range keys {
+			byVersion[key.Version] = key.KeyCommitment
+		}
+		commitments[conversationID] = byVersion
+	}
+	for _, c := range copies {
+		c.KeyCommitment = commitments[c.ConversationID][c.Version]
+	}
+	return nil
 }

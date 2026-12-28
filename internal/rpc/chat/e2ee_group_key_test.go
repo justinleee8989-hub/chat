@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -155,6 +156,21 @@ func (m *memGroupKeys) InsertGroupKey(_ context.Context, key chatdb.E2EEGroupKey
 	}
 	m.keys = append(m.keys, key)
 	return true, nil
+}
+func (m *memGroupKeys) AddGroupKeyMembers(_ context.Context, conv string, version int64, members []chatdb.E2EEGroupKeyMember) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.keys {
+		if m.keys[i].ConversationID != conv || m.keys[i].Version != version {
+			continue
+		}
+		for _, member := range members {
+			if !slices.ContainsFunc(m.keys[i].Members, func(k chatdb.E2EEGroupKeyMember) bool { return k.UserID == member.UserID }) {
+				m.keys[i].Members = append(m.keys[i].Members, member)
+			}
+		}
+	}
+	return nil
 }
 func (m *memGroupKeys) PutWraps(_ context.Context, wraps []chatdb.E2EEGroupKeyWrap) error {
 	m.mu.Lock()
@@ -397,7 +413,7 @@ func (w *groupKeyWorld) seal(recipient []byte, conv string, version int64, who s
 // put seals groupKey for `users` at their current AEK and stores it as `version`.
 func (w *groupKeyWorld) put(actor string, version int64, reason string, groupKey []byte, users ...string) error {
 	req := &chatpb.E2EEKeyGroupPutReq{DeviceID: "d-" + actor, ConversationID: "sg_team", Version: version, Reason: reason, AuditKeyVersion: 1,
-		AuditWrap: w.seal(w.audit.PublicKey().Bytes(), "sg_team", version, "audit", 1, groupKey)}
+		AuditWrap: w.seal(w.audit.PublicKey().Bytes(), "sg_team", version, "audit", 1, groupKey), KeyCommitment: groupKeyCommitment(groupKey)}
 	for _, u := range users {
 		keys := w.aek[u]
 		aekVersion := int64(len(keys))
@@ -605,13 +621,83 @@ func TestGroupKeyVersionsFollowMembership(t *testing.T) {
 	}
 }
 
+// A member who got a version after it was made (a later member, given the history) holds it as
+// much as those it was made for: their leaving, or rotating their AEK, needs a new version too.
+func TestGroupKeyLaterMemberLeavingOrRotatingNeedsANewVersion(t *testing.T) {
+	w := newGroupKeyWorld(t, "alice", "bob", "carol")
+	w.enroll("alice")
+	w.enroll("bob")
+	v1 := randomKey(t)
+	if err := w.put("alice", 1, "create", v1, "alice", "bob"); err != nil {
+		t.Fatal(err)
+	}
+	w.enroll("carol")
+	share := func(actor string, aekVersion int64) {
+		t.Helper()
+		public := w.aek["carol"][aekVersion-1].PublicKey().Bytes()
+		add := &chatpb.E2EEKeyGroupAddReq{DeviceID: "d-" + actor, ConversationID: "sg_team", Copies: []*chatpb.E2EEGroupKeyCopy{
+			{ConversationID: "sg_team", UserID: "carol", Version: 1, AekVersion: aekVersion, Wrap: w.seal(public, "sg_team", 1, "carol", aekVersion, v1)}}}
+		if _, err := w.srv.E2EEKeyGroupAdd(userContext(actor), add); err != nil {
+			t.Fatal(err)
+		}
+	}
+	share("bob", 1)
+	// A second copy (another member did the same) keeps one entry, at the first AEK version.
+	share("alice", 1)
+	if state := w.state("alice"); state.Rekey || len(state.Missing) != 0 {
+		t.Fatalf("after giving carol the history: %+v", state)
+	}
+
+	// Carol rotates her AEK (she revoked a device) and seals the version to her new key herself:
+	// the revoked device still holds the old AEK, so the key must change.
+	if _, err := w.srv.E2EEKeyAccountSet(userContext("carol"), w.aekRequest("carol", 2)); err != nil {
+		t.Fatal(err)
+	}
+	share("carol", 2)
+	if state := w.state("alice"); !state.Rekey {
+		t.Fatal("no rekey after a later member rotated their AEK")
+	}
+	v2 := randomKey(t)
+	if err := w.put("alice", 2, "revoke", v2, "alice", "bob", "carol"); err != nil {
+		t.Fatal(err)
+	}
+	if state := w.state("alice"); state.Rekey {
+		t.Fatalf("after version 2: %+v", state)
+	}
+
+	// The same with leaving: a member given version 2 afterwards, then removed.
+	w.setMembers("alice", "bob", "carol")
+	w.setMembers("alice", "bob")
+	if state := w.state("alice"); !state.Rekey {
+		t.Fatal("no rekey after carol (made for version 2) left")
+	}
+	v3 := randomKey(t)
+	if err := w.put("alice", 3, "remove", v3, "alice", "bob"); err != nil {
+		t.Fatal(err)
+	}
+	w.setMembers("alice", "bob", "carol")
+	public := w.aek["carol"][1].PublicKey().Bytes()
+	add := &chatpb.E2EEKeyGroupAddReq{DeviceID: "d-bob", ConversationID: "sg_team", Copies: []*chatpb.E2EEGroupKeyCopy{
+		{ConversationID: "sg_team", UserID: "carol", Version: 3, AekVersion: 2, Wrap: w.seal(public, "sg_team", 3, "carol", 2, v3)}}}
+	if _, err := w.srv.E2EEKeyGroupAdd(userContext("bob"), add); err != nil {
+		t.Fatal(err)
+	}
+	if state := w.state("alice"); state.Rekey {
+		t.Fatalf("carol back, holding version 3: %+v", state)
+	}
+	w.setMembers("alice", "bob")
+	if state := w.state("alice"); !state.Rekey {
+		t.Fatal("no rekey after a member who joined later (given version 3) left")
+	}
+}
+
 func TestGroupKeyPutRetryAfterPartialStore(t *testing.T) {
 	w := newGroupKeyWorld(t, "alice", "bob")
 	w.enroll("alice")
 	w.enroll("bob")
 	key := randomKey(t)
 	req := &chatpb.E2EEKeyGroupPutReq{DeviceID: "d-alice", ConversationID: "sg_team", Version: 1, Reason: "create", AuditKeyVersion: 1,
-		AuditWrap: w.seal(w.audit.PublicKey().Bytes(), "sg_team", 1, "audit", 1, key)}
+		AuditWrap: w.seal(w.audit.PublicKey().Bytes(), "sg_team", 1, "audit", 1, key), KeyCommitment: groupKeyCommitment(key)}
 	for _, u := range []string{"alice", "bob"} {
 		req.Copies = append(req.Copies, &chatpb.E2EEGroupKeyCopy{ConversationID: "sg_team", UserID: u, Version: 1, AekVersion: 1, Wrap: w.seal(w.aek[u][0].PublicKey().Bytes(), "sg_team", 1, u, 1, key)})
 	}

@@ -229,11 +229,7 @@ func (o *Api) DeleteAccount(c *gin.Context) {
 	// The request's context ends with the answer; the sign-out runs on its own.
 	go func() {
 		time.Sleep(deletionSignOutDelay)
-		bg, err := o.imAdmin(context.Background())
-		if err == nil {
-			err = o.imApiCaller.ForceOffLine(bg, user)
-		}
-		if err != nil {
+		if err := o.imApiCaller.SignOut(rtcOperationContext(context.Background()), user); err != nil {
 			log.ZWarn(context.Background(), "delete account: sign out", err, "userID", user)
 		}
 	}()

@@ -16,6 +16,7 @@ package admin
 
 import (
 	"context"
+	"regexp"
 
 	"github.com/openimsdk/tools/db/mongoutil"
 	"github.com/openimsdk/tools/db/pagination"
@@ -77,7 +78,7 @@ func (o *IPForbidden) Search(ctx context.Context, keyword string, state int32, p
 
 	if keyword != "" {
 		filter["$or"] = []bson.M{
-			{"ip": bson.M{"$regex": keyword, "$options": "i"}},
+			{"ip": bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}},
 		}
 	}
 	return mongoutil.FindPage[*admindb.IPForbidden](ctx, o.coll, filter, pagination)

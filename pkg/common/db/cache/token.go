@@ -33,6 +33,29 @@ type TokenInterface interface {
 	AddTokenFlagNXEx(ctx context.Context, userID string, token string, flag int, expire time.Duration) (bool, error)
 	GetTokensWithoutError(ctx context.Context, userID string) (map[string]int32, error)
 	DeleteTokenByUid(ctx context.Context, userID string) error
+	// ApproveToken moves a pending token to normal. It never adds a token that is gone (signed
+	// out, or every token revoked): approved says whether the token is normal now.
+	ApproveToken(ctx context.Context, userID string, token string, pending, normal int) (approved bool, err error)
+}
+
+var approveTokenScript = redis.NewScript(`
+local state = redis.call('HGET', KEYS[1], ARGV[1])
+if state == ARGV[2] then
+  redis.call('HSET', KEYS[1], ARGV[1], ARGV[3])
+  return 1
+end
+if state == ARGV[3] then
+  return 1
+end
+return 0
+`)
+
+func (t *TokenCacheRedis) ApproveToken(ctx context.Context, userID string, token string, pending, normal int) (bool, error) {
+	result, err := approveTokenScript.Run(ctx, t.rdb, []string{chatToken + userID}, token, pending, normal).Int()
+	if err != nil {
+		return false, errs.Wrap(err)
+	}
+	return result == 1, nil
 }
 
 type TokenCacheRedis struct {

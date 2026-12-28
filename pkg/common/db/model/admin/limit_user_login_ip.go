@@ -16,6 +16,7 @@ package admin
 
 import (
 	"context"
+	"regexp"
 
 	"github.com/openimsdk/tools/db/mongoutil"
 	"github.com/openimsdk/tools/db/pagination"
@@ -69,10 +70,11 @@ func (o *LimitUserLoginIP) Take(ctx context.Context, userID string, ip string) (
 }
 
 func (o *LimitUserLoginIP) Search(ctx context.Context, keyword string, pagination pagination.Pagination) (int64, []*admin.LimitUserLoginIP, error) {
+	pattern := regexp.QuoteMeta(keyword)
 	filter := bson.M{
 		"$or": []bson.M{
-			{"user_id": bson.M{"$regex": keyword, "$options": "i"}},
-			{"ip": bson.M{"$regex": keyword, "$options": "i"}},
+			{"user_id": bson.M{"$regex": pattern, "$options": "i"}},
+			{"ip": bson.M{"$regex": pattern, "$options": "i"}},
 		},
 	}
 	return mongoutil.FindPage[*admin.LimitUserLoginIP](ctx, o.coll, filter, pagination)

@@ -24,6 +24,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
+	"github.com/openimsdk/chat/pkg/common/db/dbutil"
 	"github.com/openimsdk/chat/pkg/common/db/table/chat"
 )
 
@@ -62,6 +63,11 @@ func (o *Account) Update(ctx context.Context, userID string, data map[string]any
 
 func (o *Account) UpdatePassword(ctx context.Context, userId string, password string) error {
 	return mongoutil.UpdateOne(ctx, o.coll, bson.M{"user_id": userId}, bson.M{"$set": bson.M{"password": password, "change_time": time.Now()}}, false)
+}
+
+// HashLegacyPasswords hashes the passwords stored before they were hashed (dbutil.HashLegacyPasswords).
+func (o *Account) HashLegacyPasswords(ctx context.Context) error {
+	return dbutil.HashLegacyPasswords(ctx, o.coll)
 }
 
 func (o *Account) Delete(ctx context.Context, userIDs []string) error {

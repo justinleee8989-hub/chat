@@ -17,11 +17,12 @@ package chat
 import (
 	"context"
 
-	"github.com/openimsdk/chat/pkg/eerrs"
 	"github.com/openimsdk/tools/errs"
 
 	"github.com/openimsdk/chat/pkg/common/constant"
 	"github.com/openimsdk/chat/pkg/common/mctx"
+	"github.com/openimsdk/chat/pkg/common/password"
+	"github.com/openimsdk/chat/pkg/eerrs"
 	"github.com/openimsdk/chat/pkg/protocol/chat"
 )
 
@@ -59,6 +60,11 @@ func (o *chatSvr) ResetPassword(ctx context.Context, req *chat.ResetPasswordReq)
 	if err != nil {
 		return nil, err
 	}
+	// Someone who forgot the password, or resets it because the account was taken over, must not
+	// leave a session online.
+	if err := o.endSessions(ctx, cred.UserID); err != nil {
+		return nil, err
+	}
 	return &chat.ResetPasswordResp{}, nil
 }
 
@@ -93,18 +99,28 @@ func (o *chatSvr) ChangePassword(ctx context.Context, req *chat.ChangePasswordRe
 		return nil, err
 	}
 	if userType != constant.AdminUser {
-		if user.Password != req.CurrentPassword {
-			return nil, eerrs.ErrPassword.WrapMsg("current password is wrong")
-		}
-	}
-	if user.Password != req.NewPassword {
-		if err := o.Database.UpdatePassword(ctx, req.UserID, req.NewPassword); err != nil {
+		// The current password counts against the same limit as sign-in.
+		if err := o.loginLimit.Locked(ctx, req.UserID, ""); err != nil {
 			return nil, err
 		}
+		if !password.Verify(user.Password, req.CurrentPassword) {
+			return nil, o.loginLimit.Failed(ctx, req.UserID, "", eerrs.ErrPassword.WrapMsg("current password is wrong"))
+		}
 	}
-	if err := o.Admin.InvalidateToken(ctx, req.UserID); err != nil {
+	if err := o.Database.UpdatePassword(ctx, req.UserID, req.NewPassword); err != nil {
 		return nil, err
 	}
-
+	if err := o.endSessions(ctx, req.UserID); err != nil {
+		return nil, err
+	}
 	return &chat.ChangePasswordResp{}, nil
+}
+
+// endSessions ends what was signed in with the old password, after a password change or reset:
+// the chat tokens and the OpenIM sessions.
+func (o *chatSvr) endSessions(ctx context.Context, userID string) error {
+	if err := o.Admin.InvalidateToken(ctx, userID); err != nil {
+		return err
+	}
+	return o.imSessions.SignOut(ctx, userID)
 }

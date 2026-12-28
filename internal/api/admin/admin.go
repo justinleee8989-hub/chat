@@ -59,6 +59,12 @@ func (o *Api) AdminLogin(c *gin.Context) {
 		apiresp.GinError(c, errs.New("openim-admin-front version too old, please use new version").Wrap())
 		return
 	}
+	ip, err := o.GetClientIP(c)
+	if err != nil {
+		apiresp.GinError(c, err)
+		return
+	}
+	req.Ip = ip // admin-rpc counts wrong passwords per address too
 	loginResp, err := o.adminClient.Login(c, req)
 	if err != nil {
 		apiresp.GinError(c, err)
@@ -80,31 +86,9 @@ func (o *Api) AdminLogin(c *gin.Context) {
 	apiresp.GinSuccess(c, resp)
 }
 
+// ResetUserPassword: chat-rpc's ChangePassword also signs the user out of OpenIM.
 func (o *Api) ResetUserPassword(c *gin.Context) {
-	req, err := a2r.ParseRequest[chat.ChangePasswordReq](c)
-	if err != nil {
-		apiresp.GinError(c, err)
-		return
-	}
-	resp, err := o.chatClient.ChangePassword(c, req)
-	if err != nil {
-		apiresp.GinError(c, err)
-		return
-	}
-
-	imToken, err := o.imApiCaller.ImAdminTokenWithDefaultAdmin(c)
-	if err != nil {
-		apiresp.GinError(c, err)
-		return
-	}
-
-	err = o.imApiCaller.ForceOffLine(mctx.WithApiToken(c, imToken), req.UserID)
-	if err != nil {
-		apiresp.GinError(c, err)
-		return
-	}
-
-	apiresp.GinSuccess(c, resp)
+	a2r.Call(c, chat.ChatClient.ChangePassword, o.chatClient)
 }
 
 func (o *Api) AdminUpdateInfo(c *gin.Context) {
@@ -330,13 +314,7 @@ func (o *Api) BlockUser(c *gin.Context) {
 		apiresp.GinError(c, err)
 		return
 	}
-	imToken, err := o.imApiCaller.ImAdminTokenWithDefaultAdmin(c)
-	if err != nil {
-		apiresp.GinError(c, err)
-		return
-	}
-	err = o.imApiCaller.ForceOffLine(mctx.WithApiToken(c, imToken), req.UserID)
-	if err != nil {
+	if err := o.imApiCaller.SignOut(c, req.UserID); err != nil {
 		apiresp.GinError(c, err)
 		return
 	}

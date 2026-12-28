@@ -6,6 +6,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"time"
+
 	"github.com/gin-gonic/gin"
 	"github.com/openimsdk/chat/pkg/common/imapi"
 	"github.com/openimsdk/chat/pkg/common/mctx"
@@ -16,8 +19,6 @@ import (
 	"github.com/openimsdk/tools/apiresp"
 	"github.com/openimsdk/tools/errs"
 	"github.com/redis/go-redis/v9"
-	"net/http"
-	"time"
 )
 
 const messageExtrasMaxBodyBytes int64 = 128 << 10
@@ -79,6 +80,12 @@ func (o *Api) messageExtras(ctx context.Context, actor string, req messageextras
 	}
 	if gid := conv.Conversation.GroupID; gid != "" {
 		if err = checkMessageExtrasGroupMember(ctx, o.extrasIMURL, o.imApiCaller, gid, actor); err != nil {
+			return nil, err
+		}
+	} else if peer := conv.Conversation.UserID; req.Action != "get" && peer != "" && peer != actor {
+		// An edit or a reaction reaches the peer like a message: only friends (as OpenIM's
+		// friendVerify does for sending and revoking).
+		if err = checkMessageExtrasPeer(ctx, o.extrasIMURL, actor, peer); err != nil {
 			return nil, err
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/openimsdk/chat/pkg/botstruct"
+	"github.com/openimsdk/chat/pkg/common/mctx"
 	"github.com/openimsdk/chat/pkg/eerrs"
 	"github.com/openimsdk/protocol/auth"
 	"github.com/openimsdk/protocol/constant"
@@ -32,6 +33,9 @@ type CallerInterface interface {
 	UpdateNotificationAccount(ctx context.Context, req *user.UpdateNotificationAccountInfoReq) error
 
 	ForceOffLine(ctx context.Context, userID string) error
+	// SignOut ends every OpenIM session of the user with the OpenIM admin token, so it works
+	// where the request has no user token (a password reset).
+	SignOut(ctx context.Context, userID string) error
 	RegisterUser(ctx context.Context, users []*sdkws.UserInfo) error
 	FindGroupInfo(ctx context.Context, groupIDs []string) ([]*sdkws.GroupInfo, error)
 	UserRegisterCount(ctx context.Context, start int64, end int64) (map[string]int64, int64, error)
@@ -184,6 +188,14 @@ func (c *Caller) ForceOffLine(ctx context.Context, userID string) error {
 		})
 	}
 	return nil
+}
+
+func (c *Caller) SignOut(ctx context.Context, userID string) error {
+	token, err := c.ImAdminTokenWithDefaultAdmin(ctx)
+	if err != nil {
+		return err
+	}
+	return c.ForceOffLine(mctx.WithApiToken(ctx, token), userID)
 }
 
 func (c *Caller) FindGroupInfo(ctx context.Context, groupIDs []string) ([]*sdkws.GroupInfo, error) {

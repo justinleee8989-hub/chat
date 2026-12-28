@@ -259,6 +259,9 @@ message LoginResp {
   string userID = 3;
   // The account was waiting to be deleted; signing in called that off.
   bool deletionCanceled = 4;
+  // The account has an encryption account: this sign-in's token is pending and only reaches the
+  // approval routes until a registered device of the account approves it (E2EESessionApprove).
+  bool approvalRequired = 5;
 }
 
 message SearchUserInfoReq {
@@ -326,6 +329,20 @@ message E2EEReportSubmitReq {
  string reason = 9;
 }
 message E2EEReportSubmitResp { string reportID = 1; }
+
+// A pending sign-in is approved by a registered, active device of the account: it signs
+// E2EESessionApprovalMessage(userID, deviceID, SHA-256(token)) with its device signing key.
+message E2EESessionApproveReq {
+  // The sign-in's own chat token, which the API takes from the request header.
+  string token = 1;
+  string deviceID = 2;
+  bytes signature = 3;
+}
+
+message E2EESessionApproveResp {
+  // The account was waiting to be deleted; the approved sign-in called that off.
+  bool deletionCanceled = 1;
+}
 
 message E2EEDeviceFindReq {
   repeated string userIDs = 1;
@@ -463,6 +480,8 @@ message E2EEGroupKeyCopy {
   int64 version = 3;
   int64 aekVersion = 4;
   bytes wrap = 5;
+  // keyCommitment of the version (E2EEKeyGroupPutReq), filled in by the server when listing.
+  bytes keyCommitment = 6;
 }
 message E2EEKeyGroupPutReq {
   string deviceID = 1;
@@ -472,6 +491,9 @@ message E2EEKeyGroupPutReq {
   int64 auditKeyVersion = 5;
   bytes auditWrap = 6;
   repeated E2EEGroupKeyCopy copies = 7;
+  // HMAC-SHA256 keyed with the group key over "xim-group-key-commit-v1": the server checks it
+  // against the key in auditWrap, members against the key in their copy.
+  bytes keyCommitment = 8;
 }
 message E2EEKeyGroupPutResp {}
 message E2EEKeyGroupAddReq {
@@ -547,6 +569,7 @@ service chat {
   rpc E2EEAuditReview(E2EEAuditReviewReq) returns (E2EEAuditReviewResp);
   rpc E2EEAuditDecrypt(E2EEAuditDecryptReq) returns (E2EEAuditDecryptResp);
   rpc E2EEDeviceRegister(E2EEDeviceRegisterReq) returns (E2EEDeviceRegisterResp);
+  rpc E2EESessionApprove(E2EESessionApproveReq) returns (E2EESessionApproveResp);
   rpc E2EEDeviceRevoke(E2EEDeviceRevokeReq) returns (E2EEDeviceRevokeResp);
   rpc E2EEReportSubmit(E2EEReportSubmitReq) returns (E2EEReportSubmitResp);
   rpc E2EEDeviceFind(E2EEDeviceFindReq) returns (E2EEDeviceFindResp);

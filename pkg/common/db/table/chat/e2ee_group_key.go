@@ -53,15 +53,18 @@ type E2EEGroupKeyMember struct {
 }
 
 type E2EEGroupKey struct {
-	ConversationID  string               `bson:"conversation_id"`
-	Version         int64                `bson:"version"`
-	CreatedBy       string               `bson:"created_by"`
-	CreatedDevice   string               `bson:"created_device"`
-	Reason          string               `bson:"reason"`
-	AuditKeyVersion int64                `bson:"audit_key_version"`
-	AuditWrap       []byte               `bson:"audit_wrap"`
-	Members         []E2EEGroupKeyMember `bson:"members"`
-	CreatedAt       time.Time            `bson:"created_at"`
+	ConversationID  string `bson:"conversation_id"`
+	Version         int64  `bson:"version"`
+	CreatedBy       string `bson:"created_by"`
+	CreatedDevice   string `bson:"created_device"`
+	Reason          string `bson:"reason"`
+	AuditKeyVersion int64  `bson:"audit_key_version"`
+	AuditWrap       []byte `bson:"audit_wrap"`
+	// KeyCommitment is HMAC-SHA256(group key, "xim-group-key-commit-v1"), checked against the
+	// audit copy on put. Every version has one.
+	KeyCommitment []byte               `bson:"key_commitment"`
+	Members       []E2EEGroupKeyMember `bson:"members"`
+	CreatedAt     time.Time            `bson:"created_at"`
 }
 
 func (E2EEGroupKey) TableName() string { return "e2ee_group_key" }
@@ -133,6 +136,9 @@ type E2EEGroupKeyStore interface {
 	InsertGroupKey(ctx context.Context, key E2EEGroupKey) (bool, error)
 	// PutWraps stores copies, replacing an existing copy only when it was sealed to an older AEK version.
 	PutWraps(ctx context.Context, wraps []E2EEGroupKeyWrap) error
+	// AddGroupKeyMembers records that these accounts got a copy of that version after it was made,
+	// each with the AEK version of that first copy; an account already listed keeps its entry.
+	AddGroupKeyMembers(ctx context.Context, conversationID string, version int64, members []E2EEGroupKeyMember) error
 	Wraps(ctx context.Context, conversationID string, version int64) ([]E2EEGroupKeyWrap, error)
 	UserWraps(ctx context.Context, userID, conversationID string) ([]E2EEGroupKeyWrap, error)
 	UserWrapPage(ctx context.Context, userID, after string, conversations int) (E2EEGroupKeyPage, error)

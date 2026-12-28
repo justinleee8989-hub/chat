@@ -43,3 +43,16 @@ allowRegister: true
 e2eeAudit:
   currentVersion: 0
   keys: []
+
+# Password sign-in limit, counted in Redis. 0 takes the default (DefaultAccountLoginPolicy and
+# DefaultIPLoginPolicy in pkg/common/db/cache/login_limit.go). An account locks after
+# accountMaxFails wrong passwords, an IP after ipMaxFails; the first lock lasts baseLockSeconds
+# and doubles with every further failure up to maxLockSeconds. Failures are forgotten
+# windowSeconds after the last one, and an account's at once when it signs in. A locked sign-in
+# gets error 20222 (LoginLocked) with the seconds to wait in errDlt.
+loginLimit:
+  accountMaxFails: 0
+  ipMaxFails: 0
+  baseLockSeconds: 0
+  maxLockSeconds: 0
+  windowSeconds: 0

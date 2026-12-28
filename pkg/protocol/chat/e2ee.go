@@ -69,6 +69,17 @@ func (r *E2EEDeviceFindResp) Format() any {
 	return result
 }
 
+func (r *E2EESessionApproveReq) Check() error {
+	if r == nil || r.Token == "" || len(r.Token) > 4<<10 || !validE2EEID(r.DeviceID) || len(r.Signature) != 64 {
+		return errs.ErrArgs.WrapMsg("invalid session approval")
+	}
+	return nil
+}
+
+func (r *E2EESessionApproveReq) Format() any {
+	return map[string]any{"deviceID": r.GetDeviceID(), "signatureBytes": len(r.GetSignature())}
+}
+
 func (r *E2EEDeviceRegisterReq) Check() error {
 	if r == nil || !validE2EEID(r.DeviceID) || !validE2EEID(r.Platform) || len(r.DskPub) != 32 ||
 		len(r.EncPub) != 32 || len(r.Cert) == 0 || len(r.Cert) > 4<<10 || r.IssuedAt <= 0 {

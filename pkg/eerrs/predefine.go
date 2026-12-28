@@ -16,6 +16,13 @@ package eerrs
 
 import "github.com/openimsdk/tools/errs"
 
+// OpenIM's codes for a single chat the peer does not accept (msg verify.go), so the client
+// says the same thing whichever server refused: blocked by the peer, or not the peer's friend.
+var (
+	ErrBlockedByPeer  = errs.NewCodeError(1302, "BlockedByPeer")
+	ErrNotPeersFriend = errs.NewCodeError(1303, "NotPeersFriend")
+)
+
 var (
 	ErrPassword                 = errs.NewCodeError(20001, "PasswordError")
 	ErrAccountNotFound          = errs.NewCodeError(20002, "AccountNotFound")
@@ -50,6 +57,7 @@ var (
 	ErrTwoStepWrong      = errs.NewCodeError(20212, "TwoStepWrong")      // the extra password is wrong
 	ErrTwoStepLocked     = errs.NewCodeError(20213, "TwoStepLocked")     // too many wrong extra passwords; try again later
 	ErrTwoStepSame       = errs.NewCodeError(20214, "TwoStepSame")       // the extra password is the same as the login password
+	ErrLoginLocked       = errs.NewCodeError(20222, "LoginLocked")       // too many wrong passwords for this account or from this address; errDlt is only the seconds to wait, a bare number the app parses
 
 	// End-to-end encryption.
 	// 20218-20221 were 20208-20210 and 20214 before main took those codes; a code keeps its meaning once used.
@@ -60,4 +68,8 @@ var (
 	ErrGroupKeyConflict = errs.NewCodeError(20215, "GroupKeyConflict") // another device already made this group-key version; use it
 	ErrGroupKeyMembers  = errs.NewCodeError(20216, "GroupKeyMembers")  // the copies do not match the members now; refresh and retry
 	ErrGroupTooLarge    = errs.NewCodeError(20217, "GroupTooLarge")    // the group has more members than encrypted chats support
+
+	// The sign-in waits for approval by another device of the account: until then its token
+	// reaches only the approval routes, and every other route answers this code.
+	ErrSignInPendingApproval = errs.NewCodeError(20223, "SignInPendingApproval")
 )

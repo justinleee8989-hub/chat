@@ -18,6 +18,7 @@ import (
 	"context"
 
 	"github.com/openimsdk/chat/pkg/common/constant"
+	"github.com/openimsdk/chat/pkg/common/db/dbutil"
 	admindb "github.com/openimsdk/chat/pkg/common/db/table/admin"
 	"github.com/openimsdk/tools/db/mongoutil"
 	"github.com/openimsdk/tools/db/pagination"
@@ -68,6 +69,11 @@ func (o *Admin) Create(ctx context.Context, admins []*admindb.Admin) error {
 
 func (o *Admin) ChangePassword(ctx context.Context, userID string, newPassword string) error {
 	return mongoutil.UpdateOne(ctx, o.coll, bson.M{"user_id": userID}, bson.M{"$set": bson.M{"password": newPassword}}, false)
+}
+
+// HashLegacyPasswords hashes the passwords stored before they were hashed (dbutil.HashLegacyPasswords).
+func (o *Admin) HashLegacyPasswords(ctx context.Context) error {
+	return dbutil.HashLegacyPasswords(ctx, o.coll)
 }
 
 func (o *Admin) Delete(ctx context.Context, userIDs []string) error {
