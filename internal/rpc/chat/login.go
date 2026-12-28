@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
+	"github.com/openimsdk/chat/pkg/common/password"
 	"io"
 	"math/big"
 	"math/rand"
@@ -571,7 +572,7 @@ func (o *chatSvr) Login(ctx context.Context, req *chat.LoginReq) (*chat.LoginRes
 		if err != nil {
 			return nil, err
 		}
-		if account.Password != req.Password {
+		if !password.Verify(account.Password, req.Password) {
 			return nil, cache.LoginFailed(ctx, o.loginLimit, credential.UserID, req.Ip, eerrs.ErrPassword.Wrap())
 		}
 		cache.LoginSucceeded(ctx, o.loginLimit, credential.UserID)

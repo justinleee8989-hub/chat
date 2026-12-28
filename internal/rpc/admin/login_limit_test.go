@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"errors"
+	"github.com/openimsdk/chat/pkg/common/password"
 	"testing"
 	"time"
 
@@ -16,6 +17,9 @@ import (
 	"github.com/openimsdk/chat/pkg/eerrs"
 	adminpb "github.com/openimsdk/chat/pkg/protocol/admin"
 )
+
+// The database keeps passwords only as password.Hash.
+var rightHash, _ = password.Hash("right")
 
 // countingLimiter applies a cache.LoginPolicy per account and per IP in memory.
 type countingLimiter struct {
@@ -74,7 +78,7 @@ func (adminLoginDatabase) GetAdmin(_ context.Context, account string) (*admindb.
 	if account != "root" {
 		return nil, mongo.ErrNoDocuments
 	}
-	return &admindb.Admin{Account: "root", UserID: "im-admin", Password: "right"}, nil
+	return &admindb.Admin{Account: "root", UserID: "im-admin", Password: rightHash}, nil
 }
 
 func lockedCode(err error) bool {

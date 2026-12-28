@@ -16,6 +16,7 @@ package chat
 
 import (
 	"context"
+	"github.com/openimsdk/chat/pkg/common/password"
 	"time"
 
 	"github.com/openimsdk/tools/db/mongoutil"
@@ -38,6 +39,10 @@ func NewAccount(db *mongo.Database) (chat.AccountInterface, error) {
 	if err != nil {
 		return nil, errs.Wrap(err)
 	}
+	// Stored before passwords were hashed: hashed now, before anyone signs in.
+	if err := password.HashLegacy(context.Background(), coll); err != nil {
+		return nil, err
+	}
 	return &Account{coll: coll}, nil
 }
 
@@ -45,8 +50,21 @@ type Account struct {
 	coll *mongo.Collection
 }
 
+// Passwords are kept only as password.Hash; an account signed up by code alone has none.
 func (o *Account) Create(ctx context.Context, accounts ...*chat.Account) error {
-	return mongoutil.InsertMany(ctx, o.coll, accounts)
+	stored := make([]*chat.Account, len(accounts))
+	for i, account := range accounts {
+		copied := *account
+		if copied.Password != "" {
+			hash, err := password.Hash(copied.Password)
+			if err != nil {
+				return err
+			}
+			copied.Password = hash
+		}
+		stored[i] = &copied
+	}
+	return mongoutil.InsertMany(ctx, o.coll, stored)
 }
 
 func (o *Account) Take(ctx context.Context, userId string) (*chat.Account, error) {
@@ -60,8 +78,12 @@ func (o *Account) Update(ctx context.Context, userID string, data map[string]any
 	return mongoutil.UpdateOne(ctx, o.coll, bson.M{"user_id": userID}, bson.M{"$set": data}, false)
 }
 
-func (o *Account) UpdatePassword(ctx context.Context, userId string, password string) error {
-	return mongoutil.UpdateOne(ctx, o.coll, bson.M{"user_id": userId}, bson.M{"$set": bson.M{"password": password, "change_time": time.Now()}}, false)
+func (o *Account) UpdatePassword(ctx context.Context, userId string, sent string) error {
+	hash, err := password.Hash(sent)
+	if err != nil {
+		return err
+	}
+	return mongoutil.UpdateOne(ctx, o.coll, bson.M{"user_id": userId}, bson.M{"$set": bson.M{"password": hash, "change_time": time.Now()}}, false)
 }
 
 func (o *Account) Delete(ctx context.Context, userIDs []string) error {

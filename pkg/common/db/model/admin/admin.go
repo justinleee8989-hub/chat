@@ -16,6 +16,7 @@ package admin
 
 import (
 	"context"
+	"github.com/openimsdk/chat/pkg/common/password"
 
 	"github.com/openimsdk/chat/pkg/common/constant"
 	admindb "github.com/openimsdk/chat/pkg/common/db/table/admin"
@@ -38,6 +39,10 @@ func NewAdmin(db *mongo.Database) (admindb.AdminInterface, error) {
 	if err != nil {
 		return nil, errs.Wrap(err)
 	}
+	// Stored before passwords were hashed: hashed now, before anyone signs in.
+	if err := password.HashLegacy(context.Background(), coll); err != nil {
+		return nil, err
+	}
 	return &Admin{
 		coll: coll,
 	}, nil
@@ -59,15 +64,37 @@ func (o *Admin) Update(ctx context.Context, account string, update map[string]an
 	if len(update) == 0 {
 		return nil
 	}
+	if sent, ok := update["password"].(string); ok {
+		hash, err := password.Hash(sent)
+		if err != nil {
+			return err
+		}
+		update["password"] = hash
+	}
 	return mongoutil.UpdateOne(ctx, o.coll, bson.M{"user_id": account}, bson.M{"$set": update}, false)
 }
 
+// Passwords are kept only as password.Hash.
 func (o *Admin) Create(ctx context.Context, admins []*admindb.Admin) error {
-	return mongoutil.InsertMany(ctx, o.coll, admins)
+	stored := make([]*admindb.Admin, len(admins))
+	for i, admin := range admins {
+		copied := *admin
+		hash, err := password.Hash(copied.Password)
+		if err != nil {
+			return err
+		}
+		copied.Password = hash
+		stored[i] = &copied
+	}
+	return mongoutil.InsertMany(ctx, o.coll, stored)
 }
 
 func (o *Admin) ChangePassword(ctx context.Context, userID string, newPassword string) error {
-	return mongoutil.UpdateOne(ctx, o.coll, bson.M{"user_id": userID}, bson.M{"$set": bson.M{"password": newPassword}}, false)
+	hash, err := password.Hash(newPassword)
+	if err != nil {
+		return err
+	}
+	return mongoutil.UpdateOne(ctx, o.coll, bson.M{"user_id": userID}, bson.M{"$set": bson.M{"password": hash}}, false)
 }
 
 func (o *Admin) Delete(ctx context.Context, userIDs []string) error {

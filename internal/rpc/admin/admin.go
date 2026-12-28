@@ -17,6 +17,7 @@ package admin
 import (
 	"context"
 	"fmt"
+	"github.com/openimsdk/chat/pkg/common/password"
 	"math/rand"
 	"time"
 
@@ -43,8 +44,8 @@ func (o *adminServer) GetAdminInfo(ctx context.Context, req *admin.GetAdminInfoR
 		return nil, err
 	}
 	return &admin.GetAdminInfoResp{
-		Account:    a.Account,
-		Password:   a.Password,
+		Account: a.Account,
+		// Never the stored password, not even its hash.
 		FaceURL:    a.FaceURL,
 		Nickname:   a.Nickname,
 		UserID:     a.UserID,
@@ -59,7 +60,7 @@ func (o *adminServer) ChangeAdminPassword(ctx context.Context, req *admin.Change
 		return nil, err
 	}
 
-	if user.Password != req.CurrentPassword {
+	if !password.Verify(user.Password, req.CurrentPassword) {
 		return nil, errs.ErrInternalServer.WrapMsg("password error")
 	}
 
@@ -191,7 +192,7 @@ func (o *adminServer) Login(ctx context.Context, req *admin.LoginReq) (*admin.Lo
 	if err := cache.LoginLocked(ctx, o.loginLimit, a.Account, req.Ip); err != nil {
 		return nil, err
 	}
-	if a.Password != req.Password {
+	if !password.Verify(a.Password, req.Password) {
 		return nil, cache.LoginFailed(ctx, o.loginLimit, a.Account, req.Ip, eerrs.ErrPassword.Wrap())
 	}
 	cache.LoginSucceeded(ctx, o.loginLimit, a.Account)

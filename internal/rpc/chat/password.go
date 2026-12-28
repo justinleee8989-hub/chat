@@ -16,6 +16,7 @@ package chat
 
 import (
 	"context"
+	"github.com/openimsdk/chat/pkg/common/password"
 
 	"github.com/openimsdk/chat/pkg/eerrs"
 	"github.com/openimsdk/tools/errs"
@@ -102,14 +103,12 @@ func (o *chatSvr) ChangePassword(ctx context.Context, req *chat.ChangePasswordRe
 		if err := cache.LoginLocked(ctx, o.loginLimit, req.UserID, ""); err != nil {
 			return nil, err
 		}
-		if user.Password != req.CurrentPassword {
+		if !password.Verify(user.Password, req.CurrentPassword) {
 			return nil, cache.LoginFailed(ctx, o.loginLimit, req.UserID, "", eerrs.ErrPassword.WrapMsg("current password is wrong"))
 		}
 	}
-	if user.Password != req.NewPassword {
-		if err := o.Database.UpdatePassword(ctx, req.UserID, req.NewPassword); err != nil {
-			return nil, err
-		}
+	if err := o.Database.UpdatePassword(ctx, req.UserID, req.NewPassword); err != nil {
+		return nil, err
 	}
 	if err := o.Admin.InvalidateToken(ctx, req.UserID); err != nil {
 		return nil, err

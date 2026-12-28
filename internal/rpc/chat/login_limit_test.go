@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"errors"
+	"github.com/openimsdk/chat/pkg/common/password"
 	"testing"
 	"time"
 
@@ -21,6 +22,9 @@ import (
 	chatpb "github.com/openimsdk/chat/pkg/protocol/chat"
 	chatClient "github.com/openimsdk/chat/pkg/rpclient/chat"
 )
+
+// The database keeps passwords only as password.Hash.
+var rightHash, _ = password.Hash("right")
 
 // memoryLoginLimiter applies a cache.LoginPolicy in memory, the way the Redis one does.
 type memoryLoginLimiter struct {
@@ -90,7 +94,7 @@ func (d *loginDatabase) TakeCredentialByAccount(_ context.Context, account strin
 
 func (d *loginDatabase) TakeAccount(context.Context, string) (*chatdb.Account, error) {
 	d.passwordReads++
-	return &chatdb.Account{UserID: "u-alice", Password: "right"}, nil
+	return &chatdb.Account{UserID: "u-alice", Password: rightHash}, nil
 }
 
 func (d *loginDatabase) TakeAttributeByUserID(context.Context, string) (*chatdb.Attribute, error) {
@@ -234,5 +238,5 @@ func TestChangePasswordCountsWrongCurrentPassword(t *testing.T) {
 type changePasswordDatabase struct{ *loginDatabase }
 
 func (d *changePasswordDatabase) GetUser(context.Context, string) (*chatdb.Account, error) {
-	return &chatdb.Account{UserID: "u-alice", Password: "right"}, nil
+	return &chatdb.Account{UserID: "u-alice", Password: rightHash}, nil
 }

@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"github.com/openimsdk/chat/pkg/common/password"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -106,7 +107,7 @@ func (o *chatSvr) SetTwoStep(ctx context.Context, req *chat.SetTwoStepReq) (*cha
 	if err != nil {
 		return nil, err
 	}
-	if account.Password == req.Password {
+	if password.Verify(account.Password, req.Password) {
 		return nil, eerrs.ErrTwoStepSame.Wrap()
 	}
 	attribute, err := o.Database.TakeAttributeByUserID(ctx, userID)
