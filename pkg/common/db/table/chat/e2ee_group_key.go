@@ -136,6 +136,9 @@ type E2EEGroupKeyStore interface {
 	InsertGroupKey(ctx context.Context, key E2EEGroupKey) (bool, error)
 	// PutWraps stores copies, replacing an existing copy only when it was sealed to an older AEK version.
 	PutWraps(ctx context.Context, wraps []E2EEGroupKeyWrap) error
+	// AddGroupKeyMembers records that these accounts got a copy of that version after it was made,
+	// each with the AEK version of that first copy; an account already listed keeps its entry.
+	AddGroupKeyMembers(ctx context.Context, conversationID string, version int64, members []E2EEGroupKeyMember) error
 	Wraps(ctx context.Context, conversationID string, version int64) ([]E2EEGroupKeyWrap, error)
 	UserWraps(ctx context.Context, userID, conversationID string) ([]E2EEGroupKeyWrap, error)
 	UserWrapPage(ctx context.Context, userID, after string, conversations int) (E2EEGroupKeyPage, error)

@@ -345,6 +345,18 @@ func (o *chatSvr) E2EEKeyGroupAdd(ctx context.Context, req *chatpb.E2EEKeyGroupA
 			return nil, eerrs.ErrGroupKeyMembers
 		}
 	}
+	// A member who joined after a version was made holds it too: list them on it (before the copy
+	// is stored), so that their leaving or rotating their AEK makes a new version (rekey), as for
+	// the members it was made for.
+	added := map[int64][]chatdb.E2EEGroupKeyMember{}
+	for _, c := range copies {
+		added[c.Version] = append(added[c.Version], chatdb.E2EEGroupKeyMember{UserID: c.UserID, AEKVersion: c.AEKVersion})
+	}
+	for version, members := range added {
+		if err := o.groupKeys.AddGroupKeyMembers(ctx, req.ConversationID, version, members); err != nil {
+			return nil, err
+		}
+	}
 	if err := o.groupKeys.PutWraps(ctx, copies); err != nil {
 		return nil, err
 	}
