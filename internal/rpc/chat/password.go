@@ -65,6 +65,11 @@ func (o *chatSvr) ResetPassword(ctx context.Context, req *chat.ResetPasswordReq)
 	if err := o.Admin.InvalidateToken(ctx, cred.UserID); err != nil {
 		return nil, err
 	}
+	// And its OpenIM connections too, as /account/password/change does: someone who forgot the
+	// password, or resets it because the account was taken over, must not leave a session online.
+	if err := o.e2eeIM.signOut(ctx, cred.UserID); err != nil {
+		return nil, err
+	}
 	return &chat.ResetPasswordResp{}, nil
 }
 

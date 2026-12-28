@@ -25,6 +25,15 @@ func (im e2eeOpenIM) notifyDevicesChanged(ctx context.Context, userID string) {
 	}()
 }
 
+// signOut ends every OpenIM session of the user, on all platforms.
+func (im e2eeOpenIM) signOut(ctx context.Context, userID string) error {
+	token, err := im.api.ImAdminTokenWithDefaultAdmin(ctx)
+	if err != nil {
+		return err
+	}
+	return im.api.ForceOffLine(mctx.WithApiToken(ctx, token), userID)
+}
+
 // sendHint sends one user's clients a reliable notice that carries no keys, only what to re-read.
 func (im e2eeOpenIM) sendHint(ctx context.Context, userID, key string, payload any) error {
 	ctx = imapi.WithRedactedLogs(ctx)

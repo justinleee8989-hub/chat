@@ -2,6 +2,9 @@ package chat
 
 import (
 	"context"
+	"testing"
+
+	"github.com/openimsdk/chat/pkg/common/constant"
 
 	"github.com/openimsdk/chat/pkg/common/db/database"
 	chatdb "github.com/openimsdk/chat/pkg/common/db/table/chat"
@@ -46,4 +49,28 @@ func (s *e2eeTestStore) FindRevocations(context.Context, []string) ([]chatdb.E2E
 
 func (s *e2eeTestStore) TouchActiveDevice(ctx context.Context, user, device string) error {
 	return s.CheckActiveDevice(ctx, user, device)
+}
+
+type signOutIM struct {
+	e2eeTestIM
+	signedOut []string
+	tokens    []string
+}
+
+func (s *signOutIM) ForceOffLine(ctx context.Context, userID string) error {
+	s.signedOut = append(s.signedOut, userID)
+	token, _ := ctx.Value(constant.CtxApiToken).(string)
+	s.tokens = append(s.tokens, token)
+	return nil
+}
+
+// A password reset ends the account's OpenIM sessions with the admin token (password.go).
+func TestSignOutEndsTheUsersSessionsAsAdmin(t *testing.T) {
+	im := &signOutIM{}
+	if err := (e2eeOpenIM{api: im}).signOut(context.Background(), "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if len(im.signedOut) != 1 || im.signedOut[0] != "alice" || im.tokens[0] != "test-token" {
+		t.Fatalf("signed out %v with %v", im.signedOut, im.tokens)
+	}
 }
