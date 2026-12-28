@@ -314,13 +314,7 @@ func (o *Api) BlockUser(c *gin.Context) {
 		apiresp.GinError(c, err)
 		return
 	}
-	imToken, err := o.imApiCaller.ImAdminTokenWithDefaultAdmin(c)
-	if err != nil {
-		apiresp.GinError(c, err)
-		return
-	}
-	err = o.imApiCaller.ForceOffLine(mctx.WithApiToken(c, imToken), req.UserID)
-	if err != nil {
+	if err := o.imApiCaller.SignOut(c, req.UserID); err != nil {
 		apiresp.GinError(c, err)
 		return
 	}
